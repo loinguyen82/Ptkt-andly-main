@@ -1,0 +1,286 @@
+import {
+  fetchFuturesKlines,
+  type BinanceFuturesContract,
+  type BinanceFuturesTicker,
+} from "@/api/binanceFutures";
+import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
+import { autoTrendlineCandle, type Trendline } from "@/spidertrend-auto-trendline";
+import { analyzeTrendlineRuntime } from "@/features/analysis/trendlineRuntime";
+
+export interface ScannerResult {
+  symbol: string;
+  timeframe: Timeframe;
+  score: number;
+  type: "LONG" | "SHORT";
+  price: number;
+  distancePercent: number;
+  touches: number;
+  confirmedReactions: number;
+}
+
+export interface MarketScanJob {
+  contract: BinanceFuturesContract;
+  timeframe: Timeframe;
+}
+
+export interface MarketScanSummary {
+  results: ScannerResult[];
+  completedJobs: number;
+  failedJobs: number;
+  totalJobs: number;
+  skippedJobs: number;
+}
+
+interface CacheEntry {
+  value: ScannerResult | null;
+  expiresAt: number;
+}
+
+export class MarketScannerCache {
+  private readonly entries = new Map<string, CacheEntry>();
+
+  get(key: string, now = Date.now()): ScannerResult | null | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= now) {
+      this.entries.delete(key);
+      return undefined;
+    }
+    return entry.value;
+  }
+
+  set(key: string, value: ScannerResult | null, ttlMs: number, now = Date.now()): void {
+    if (!Number.isFinite(ttlMs) || ttlMs <= 0) return;
+    this.entries.set(key, { value, expiresAt: now + ttlMs });
+  }
+
+  clear(): void {
+    this.entries.clear();
+  }
+}
+
+export type ScanJobRunner = (job: MarketScanJob, signal: AbortSignal) => Promise<ScannerResult | null>;
+
+export interface RunMarketScanOptions {
+  contracts: readonly BinanceFuturesContract[];
+  signal: AbortSignal;
+  scanTimeframes?: readonly Timeframe[];
+  maxContracts?: number;
+  maxJobs?: number;
+  concurrency?: number;
+  resultLimit?: number;
+  cache?: MarketScannerCache;
+  positiveTtlMs?: number;
+  negativeTtlMs?: number;
+  now?: () => number;
+  onProgress?: (progress: number, completed: number, total: number) => void;
+  runJob?: ScanJobRunner;
+}
+
+export const MARKET_SCANNER_MAX_CONTRACTS = 20;
+export const MARKET_SCANNER_MAX_JOBS = 120;
+export const MARKET_SCANNER_MAX_CONCURRENCY = 4;
+export const DEFAULT_SCANNER_TIMEFRAMES: readonly Timeframe[] = ["15M", "1H", "4H", "1D"];
+
+const cacheKey = (job: MarketScanJob) => `${job.contract.apiSymbol}:${job.timeframe}`;
+
+function boundedInteger(value: number | undefined, fallback: number, maximum: number): number {
+  const candidate = Math.trunc(value ?? fallback);
+  return Math.min(maximum, Math.max(0, Number.isFinite(candidate) ? candidate : fallback));
+}
+
+/**
+ * Scanner execution is limited to USDT-margined perpetuals. The all-ticker
+ * response ranks the list by current liquidity; when it is unavailable, the
+ * oldest contracts form a deterministic fallback rather than an arbitrary map.
+ */
+export function rankScannerContracts(
+  contracts: readonly BinanceFuturesContract[],
+  tickers: readonly BinanceFuturesTicker[] = [],
+  maximum = MARKET_SCANNER_MAX_CONTRACTS,
+): BinanceFuturesContract[] {
+  const volumeBySymbol = new Map(tickers.map((ticker) => [ticker.apiSymbol, ticker.quoteVolume]));
+  const limit = boundedInteger(maximum, MARKET_SCANNER_MAX_CONTRACTS, MARKET_SCANNER_MAX_CONTRACTS);
+  return contracts
+    .filter((contract) => contract.quoteAsset === "USDT" && contract.marginAsset === "USDT")
+    .slice()
+    .sort((left, right) => {
+      const leftVolume = volumeBySymbol.get(left.apiSymbol);
+      const rightVolume = volumeBySymbol.get(right.apiSymbol);
+      if (leftVolume !== undefined || rightVolume !== undefined) {
+        const difference = (rightVolume ?? -1) - (leftVolume ?? -1);
+        if (difference !== 0) return difference;
+      }
+      const leftOnboard = left.onboardDate > 0 ? left.onboardDate : Number.MAX_SAFE_INTEGER;
+      const rightOnboard = right.onboardDate > 0 ? right.onboardDate : Number.MAX_SAFE_INTEGER;
+      return leftOnboard - rightOnboard || left.apiSymbol.localeCompare(right.apiSymbol);
+    })
+    .slice(0, limit);
+}
+
+const maximumDistanceByTimeframe: Record<Timeframe, number> = {
+  "1M": 0.0015,
+  "5M": 0.002,
+  "15M": 0.003,
+  "30M": 0.004,
+  "1H": 0.005,
+  "2H": 0.006,
+  "4H": 0.008,
+  "6H": 0.009,
+  "8H": 0.01,
+  "12H": 0.012,
+  "1D": 0.015,
+  "1W": 0.025,
+};
+
+interface ScannerCandidate {
+  line: Trendline;
+  price: number;
+  distance: number;
+  score: number;
+  confirmedReactions: number;
+}
+
+function linePriceAt(line: Trendline, index: number): number {
+  return line.geometry.scaleMode === "LINEAR"
+    ? line.geometry.slope * index + line.geometry.intercept
+    : Math.exp(line.geometry.slope * index + line.geometry.intercept);
+}
+
+export function selectScannerReactionCandidate(
+  lines: readonly Trendline[],
+  currentPrice: number,
+  currentIndex: number,
+  timeframe: Timeframe,
+  minimumScore = 60,
+): ScannerCandidate | null {
+  if (!Number.isFinite(currentPrice) || currentPrice <= 0) return null;
+  const maximumDistance = maximumDistanceByTimeframe[timeframe];
+  const candidates = lines.flatMap((line): ScannerCandidate[] => {
+    if (!line.features.tradeEligible) return [];
+    const price = linePriceAt(line, currentIndex);
+    if (!Number.isFinite(price) || price <= 0) return [];
+
+    const score = line.score?.totalScore ?? 0;
+    const confirmedReactions = line.geometry.side === "LOWER" ? line.features.bounceUp : line.features.bounceDown;
+    const distance = Math.abs(price - currentPrice) / currentPrice;
+    const onExpectedSide = line.geometry.side === "LOWER" ? price < currentPrice : price > currentPrice;
+    if (!onExpectedSide || score < minimumScore || confirmedReactions < 1 || distance > maximumDistance) return [];
+    return [{ line, price, distance, score, confirmedReactions }];
+  });
+
+  return candidates.sort((left, right) =>
+    right.score - left.score
+    || right.confirmedReactions - left.confirmedReactions
+    || left.distance - right.distance
+    || left.line.id.localeCompare(right.line.id),
+  )[0] ?? null;
+}
+
+function abortError(): DOMException {
+  return new DOMException("Market scan cancelled", "AbortError");
+}
+
+export function createDefaultScanJobRunner(): ScanJobRunner {
+  return async ({ contract, timeframe }, signal) => {
+    const candles = await fetchFuturesKlines(
+      contract.apiSymbol,
+      binanceIntervalByTimeframe[timeframe],
+      180,
+      { signal },
+    );
+    if (signal.aborted) throw abortError();
+    if (candles.length < 3) return null;
+
+    const output = analyzeTrendlineRuntime({ input: {
+      symbol: contract.displaySymbol,
+      timeframe,
+      candles: candles.map((candle) => autoTrendlineCandle(candle)),
+      tickSize: contract.tickSize,
+      drawingInput: "WICK",
+    } });
+    const lastPrice = candles.at(-1)!.close;
+    const candidate = selectScannerReactionCandidate(output.mostRelevantLines, lastPrice, candles.length - 1, timeframe);
+    if (!candidate) return null;
+
+    return {
+      symbol: contract.displaySymbol,
+      timeframe,
+      score: Math.round(Math.min(100, Math.max(0, candidate.score))),
+      type: candidate.line.geometry.side === "LOWER" ? "LONG" : "SHORT",
+      price: Number((Math.round(candidate.price / contract.tickSize) * contract.tickSize).toPrecision(15)),
+      distancePercent: candidate.distance * 100,
+      touches: candidate.line.features.hits,
+      confirmedReactions: candidate.confirmedReactions,
+    };
+  };
+}
+
+export async function runMarketScan(options: RunMarketScanOptions): Promise<MarketScanSummary> {
+  const scanTimeframes = options.scanTimeframes ?? DEFAULT_SCANNER_TIMEFRAMES;
+  const contractLimit = boundedInteger(options.maxContracts, MARKET_SCANNER_MAX_CONTRACTS, MARKET_SCANNER_MAX_CONTRACTS);
+  const jobLimit = boundedInteger(options.maxJobs, MARKET_SCANNER_MAX_JOBS, MARKET_SCANNER_MAX_JOBS);
+  const candidateJobs = options.contracts
+    .slice(0, contractLimit)
+    .flatMap((contract) => scanTimeframes.map((timeframe) => ({ contract, timeframe })));
+  const jobs = candidateJobs.slice(0, jobLimit);
+  const skippedJobs = candidateJobs.length - jobs.length;
+  const totalJobs = jobs.length;
+  if (options.signal.aborted) throw abortError();
+  if (totalJobs === 0) return { results: [], completedJobs: 0, failedJobs: 0, totalJobs: 0, skippedJobs };
+
+  const concurrency = Math.min(totalJobs, Math.max(1, boundedInteger(options.concurrency, 3, MARKET_SCANNER_MAX_CONCURRENCY)));
+  const resultLimit = Math.max(1, Math.trunc(options.resultLimit ?? 50));
+  const positiveTtlMs = options.positiveTtlMs ?? 5 * 60_000;
+  const negativeTtlMs = options.negativeTtlMs ?? 60_000;
+  const now = options.now ?? Date.now;
+  const runJob = options.runJob ?? createDefaultScanJobRunner();
+  const results: ScannerResult[] = [];
+  let cursor = 0;
+  let completedJobs = 0;
+  let failedJobs = 0;
+
+  const worker = async () => {
+    while (true) {
+      if (options.signal.aborted) throw abortError();
+      const index = cursor;
+      cursor += 1;
+      if (index >= jobs.length) return;
+      const job = jobs[index];
+      const key = cacheKey(job);
+
+      try {
+        const cached = options.cache?.get(key, now());
+        if (cached !== undefined) {
+          if (cached) results.push(cached);
+          continue;
+        }
+
+        const result = await runJob(job, options.signal);
+        if (options.signal.aborted) throw abortError();
+        options.cache?.set(key, result, result ? positiveTtlMs : negativeTtlMs, now());
+        if (result) results.push(result);
+      } catch (error) {
+        if (options.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) throw abortError();
+        failedJobs += 1;
+      } finally {
+        completedJobs += 1;
+        options.onProgress?.(Math.round((completedJobs / totalJobs) * 100), completedJobs, totalJobs);
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  const unique = new Map<string, ScannerResult>();
+  for (const result of results) unique.set(`${result.symbol}:${result.timeframe}`, result);
+
+  return {
+    results: [...unique.values()]
+      .sort((left, right) => right.score - left.score || left.symbol.localeCompare(right.symbol) || left.timeframe.localeCompare(right.timeframe))
+      .slice(0, resultLimit),
+    completedJobs,
+    failedJobs,
+    totalJobs,
+    skippedJobs,
+  };
+}

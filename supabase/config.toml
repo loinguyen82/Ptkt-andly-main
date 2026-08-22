@@ -1,0 +1,10 @@
+project_id = "ffizjhxshsewlvwlulwb"
+
+[functions.vietapi-proxy]
+verify_jwt = false
+
+[functions.ingest-news]
+verify_jwt = false
+
+[functions.enrich-news]
+verify_jwt = false

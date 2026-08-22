@@ -1,0 +1,376 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 21% 5%;
+    --foreground: 216 13% 93%;
+    --card: 220 13% 11%;
+    --card-foreground: 216 13% 93%;
+    --popover: 210 15% 14%;
+    --popover-foreground: 216 13% 93%;
+    --primary: 50 97% 60%;
+    --primary-foreground: 220 13% 11%;
+    --secondary: 214 14% 20%;
+    --secondary-foreground: 216 13% 93%;
+    --muted: 214 14% 20%;
+    --muted-foreground: 216 9% 57%;
+    --accent: 214 14% 20%;
+    --accent-foreground: 216 13% 93%;
+    --destructive: 351 90% 62%;
+    --destructive-foreground: 216 13% 93%;
+    --border: 214 14% 20%;
+    --input: 214 14% 20%;
+    --ring: 50 97% 60%;
+    --radius: 0.25rem;
+    --motion-fast: 140ms;
+    --motion-base: 260ms;
+    --motion-slow: 520ms;
+    --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --motion-ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-width: 320px;
+  }
+}
+
+body {
+  background: #0b0e11;
+}
+
+.trading-reference-shell {
+  box-shadow: 0 0 64px rgb(0 0 0 / 0.3);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes ui-panel-enter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ui-alert-enter {
+  0% { opacity: 0; transform: translateY(-5px) scale(0.985); }
+  70% { transform: translateY(1px) scale(1); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes engine-update-flash {
+  0% { box-shadow: inset 3px 0 0 rgb(252 213 53 / 0), inset 0 0 0 1px rgb(252 213 53 / 0); }
+  22% { box-shadow: inset 3px 0 0 rgb(252 213 53 / 0.9), inset 0 0 0 1px rgb(252 213 53 / 0.18); }
+  100% { box-shadow: inset 3px 0 0 rgb(252 213 53 / 0), inset 0 0 0 1px rgb(252 213 53 / 0); }
+}
+
+@keyframes engine-live-dot {
+  0% { box-shadow: 0 0 0 0 rgb(14 203 129 / 0.45); }
+  70%, 100% { box-shadow: 0 0 0 5px rgb(14 203 129 / 0); }
+}
+
+@keyframes ui-tab-indicator-enter {
+  from { opacity: 0; transform: scaleX(0.25); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes ui-bottom-nav-enter {
+  from { opacity: 0; transform: translateY(110%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ui-bottom-nav-icon-active {
+  0% { transform: translateY(2px) scale(0.82); }
+  65% { transform: translateY(-3px) scale(1.16); }
+  100% { transform: translateY(-2px) scale(1.1); }
+}
+
+@keyframes ui-soft-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.85; }
+}
+
+@keyframes sidekick-step-enter {
+  from { opacity: 0; transform: translateX(-7px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes sidekick-node-current {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(252 213 53 / 0); }
+  50% { box-shadow: 0 0 0 5px rgb(252 213 53 / 0.16); }
+}
+
+@keyframes ui-dialog-backdrop-enter {
+  from { background-color: rgb(0 0 0 / 0); }
+  to { background-color: rgb(0 0 0 / 0.75); }
+}
+
+@keyframes ui-dialog-surface-enter {
+  from { opacity: 0; transform: translateY(18px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ui-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes ui-shell-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ui-app-screen-enter {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ui-toolbar-enter {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ui-chart-enter {
+  from { opacity: 0.7; transform: scale(0.995); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ui-chart-sheen {
+  0%, 75%, 100% { opacity: 0; transform: translateX(-115%); }
+  18% { opacity: 0.18; }
+  45% { opacity: 0; transform: translateX(115%); }
+}
+
+@keyframes ui-live-ping {
+  0% { box-shadow: 0 0 0 0 rgb(14 203 129 / 0.45); }
+  70% { box-shadow: 0 0 0 6px rgb(14 203 129 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(14 203 129 / 0); }
+}
+
+@keyframes ui-value-update {
+  0% { opacity: 0.65; transform: translateY(2px); }
+  45% { opacity: 1; transform: translateY(-1px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ui-pop-in {
+  0% { opacity: 0; transform: scale(0.88); }
+  70% { transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.ui-app-shell {
+  animation: ui-shell-enter 560ms var(--motion-ease-out) both;
+}
+
+.ui-app-screen-enter {
+  animation: ui-app-screen-enter 300ms var(--motion-ease-out) both;
+}
+
+.ui-header-motion {
+  animation: ui-toolbar-enter 420ms var(--motion-ease-out) both;
+}
+
+.ui-chart-frame {
+  isolation: isolate;
+  animation: ui-chart-enter 420ms var(--motion-ease-out) both;
+}
+
+.ui-chart-frame::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(108deg, transparent 35%, rgb(252 213 53 / 0.14) 50%, transparent 65%);
+  transform: translateX(-115%);
+  animation: ui-chart-sheen 7s var(--motion-ease-soft) 1.2s infinite;
+}
+
+.ui-chart-toolbar {
+  animation: ui-toolbar-enter 360ms var(--motion-ease-out) 120ms both;
+}
+
+.ui-workspace-surface {
+  animation: ui-shell-enter 480ms var(--motion-ease-out) 80ms both;
+}
+
+.ui-motion-surface {
+  transition:
+    transform var(--motion-base) var(--motion-ease-out),
+    border-color var(--motion-base) var(--motion-ease-soft),
+    box-shadow var(--motion-base) var(--motion-ease-soft),
+    background-color var(--motion-base) var(--motion-ease-soft);
+}
+
+.ui-motion-surface:hover {
+  border-color: rgb(71 77 87 / 0.9);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
+}
+
+.ui-live-ping {
+  animation: ui-live-ping 1.8s var(--motion-ease-soft) infinite;
+}
+
+.ui-value-update {
+  animation: ui-value-update 340ms var(--motion-ease-out) both;
+}
+
+.ui-pop-in {
+  animation: ui-pop-in 320ms var(--motion-ease-out) both;
+}
+
+.ui-panel-enter {
+  animation: ui-panel-enter var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+.ui-alert-enter {
+  animation: ui-alert-enter 320ms var(--motion-ease-out) backwards;
+}
+
+.ui-stagger-item {
+  animation: ui-panel-enter var(--motion-base) var(--motion-ease-out) backwards;
+  animation-delay: calc(var(--motion-index, 0) * 45ms);
+}
+
+.ui-pressable {
+  transform: translateZ(0);
+  transition:
+    transform var(--motion-fast) var(--motion-ease-out),
+    border-color var(--motion-fast) var(--motion-ease-soft),
+    background-color var(--motion-fast) var(--motion-ease-soft),
+    color var(--motion-fast) var(--motion-ease-soft),
+    box-shadow var(--motion-fast) var(--motion-ease-soft);
+}
+
+.ui-pressable:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.engine-update-frame {
+  animation: engine-update-flash 720ms var(--motion-ease-out) both;
+}
+
+.engine-fresh-badge {
+  animation: ui-alert-enter 360ms var(--motion-ease-out) both;
+}
+
+.engine-live-dot {
+  animation: engine-live-dot 1.6s var(--motion-ease-out) 3;
+}
+
+.ui-tab-indicator {
+  transform-origin: center;
+  animation: ui-tab-indicator-enter 240ms var(--motion-ease-out) both;
+}
+
+.ui-bottom-nav-enter {
+  animation: ui-bottom-nav-enter 420ms var(--motion-ease-out) both;
+}
+
+.ui-bottom-nav-icon-active {
+  animation: ui-bottom-nav-icon-active 360ms var(--motion-ease-out) both;
+}
+
+.ui-soft-pulse {
+  animation: ui-soft-pulse 1.2s var(--motion-ease-soft) infinite;
+}
+
+.sidekick-path-step {
+  animation: sidekick-step-enter 300ms var(--motion-ease-out) backwards;
+  animation-delay: calc(var(--motion-index, 0) * 55ms);
+}
+
+.sidekick-current-node {
+  animation: sidekick-node-current 1.8s var(--motion-ease-soft) 3;
+}
+
+.ui-dialog-backdrop {
+  animation: ui-dialog-backdrop-enter 180ms ease-out both;
+}
+
+.ui-dialog-surface {
+  animation: ui-dialog-surface-enter 280ms var(--motion-ease-out) both;
+}
+
+.ui-shimmer {
+  background-image: linear-gradient(90deg, rgb(43 49 57 / 0.35) 20%, rgb(132 142 156 / 0.16) 45%, rgb(43 49 57 / 0.35) 70%);
+  background-size: 220% 100%;
+  animation: ui-shimmer 1.4s linear infinite;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-pressable:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .ui-panel-enter,
+  .ui-alert-enter,
+  .ui-stagger-item,
+  .engine-update-frame,
+  .engine-fresh-badge,
+  .ui-tab-indicator,
+  .ui-bottom-nav-enter,
+  .ui-bottom-nav-icon-active,
+  .ui-soft-pulse,
+  .sidekick-path-step,
+  .sidekick-current-node,
+  .ui-dialog-backdrop,
+  .ui-dialog-surface {
+    opacity: 1 !important;
+    transform: none !important;
+    box-shadow: none !important;
+  }
+
+  .ui-app-shell,
+  .ui-app-screen-enter,
+  .ui-header-motion,
+  .ui-chart-frame,
+  .ui-chart-toolbar,
+  .ui-workspace-surface,
+  .ui-live-ping,
+  .ui-value-update,
+  .ui-pop-in {
+    animation: none !important;
+  }
+
+  .ui-chart-frame::after {
+    display: none;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0e11;
+}
+::-webkit-scrollbar-thumb {
+  background: #474d57;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #5e6673;
+}

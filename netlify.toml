@@ -1,0 +1,34 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/binance-futures-api/*"
+  to = "/.netlify/functions/binance-futures-api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/binance-api/*"
+  to = "/.netlify/functions/binance-api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/sidekick/analyze"
+  to = "/.netlify/functions/sidekick-analyze"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/market-news"
+  to = "/.netlify/functions/market-news"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+

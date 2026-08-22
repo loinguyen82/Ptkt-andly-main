@@ -1,0 +1,1 @@
+{"root":["./vite.config.ts","./playwright.config.ts","./e2e/four-tab-acceptance.spec.ts","./e2e/mobile-navigation.spec.ts","./e2e/probe.spec.ts","./e2e/probe2.spec.ts","./e2e/sidekick-tab.spec.ts","./e2e/fixtures/binance-klines.ts"],"errors":true,"version":"5.9.3"}

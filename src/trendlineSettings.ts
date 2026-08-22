@@ -1,0 +1,80 @@
+export interface TrendlineUiSettings {
+  drawingInput: "WICK" | "BODY";
+  qualityMode: "MOST_RELEVANT" | "MORE_LINES" | "ALL";
+  minimumScore: number;
+  primaryLineCount: number;
+  supplementalLines: boolean;
+  nearTouchAtrFactor: number;
+  pulseEnabled: boolean;
+}
+export const DEFAULT_TRENDLINE_UI_SETTINGS: TrendlineUiSettings = {
+  drawingInput: "WICK",
+  qualityMode: "MOST_RELEVANT",
+  minimumScore: 60,
+  primaryLineCount: 6,
+  supplementalLines: true,
+  nearTouchAtrFactor: 0.15,
+  pulseEnabled: true,
+};
+
+const STORAGE_KEY = "ptkt-trendline-settings";
+
+function recordValue(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function boundedNumber(value: unknown, fallback: number, minimum: number, maximum: number): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(maximum, Math.max(minimum, value))
+    : fallback;
+}
+
+/**
+ * Treat persisted settings as untrusted input. This also drops obsolete keys
+ * (such as the old, non-functional engine selector) when settings are saved.
+ */
+export function normalizeTrendlineUiSettings(value: unknown): TrendlineUiSettings {
+  const candidate = recordValue(value);
+  const drawingInput = candidate.drawingInput === "BODY" || candidate.drawingInput === "WICK"
+    ? candidate.drawingInput
+    : DEFAULT_TRENDLINE_UI_SETTINGS.drawingInput;
+  const qualityMode = candidate.qualityMode === "MORE_LINES" || candidate.qualityMode === "ALL" || candidate.qualityMode === "MOST_RELEVANT"
+    ? candidate.qualityMode
+    : DEFAULT_TRENDLINE_UI_SETTINGS.qualityMode;
+
+  return {
+    drawingInput,
+    qualityMode,
+    minimumScore: Math.round(boundedNumber(candidate.minimumScore, DEFAULT_TRENDLINE_UI_SETTINGS.minimumScore, 0, 100)),
+    primaryLineCount: Math.round(boundedNumber(candidate.primaryLineCount, DEFAULT_TRENDLINE_UI_SETTINGS.primaryLineCount, 1, 8)),
+    supplementalLines: typeof candidate.supplementalLines === "boolean"
+      ? candidate.supplementalLines
+      : DEFAULT_TRENDLINE_UI_SETTINGS.supplementalLines,
+    nearTouchAtrFactor: boundedNumber(candidate.nearTouchAtrFactor, DEFAULT_TRENDLINE_UI_SETTINGS.nearTouchAtrFactor, 0, 5),
+    pulseEnabled: typeof candidate.pulseEnabled === "boolean"
+      ? candidate.pulseEnabled
+      : DEFAULT_TRENDLINE_UI_SETTINGS.pulseEnabled,
+  };
+}
+
+export function loadTrendlineUiSettings(): TrendlineUiSettings {
+  if (typeof window === "undefined") return { ...DEFAULT_TRENDLINE_UI_SETTINGS };
+  try {
+    const serialized = window.localStorage.getItem(STORAGE_KEY);
+    return normalizeTrendlineUiSettings(serialized === null ? undefined : JSON.parse(serialized));
+  } catch {
+    return { ...DEFAULT_TRENDLINE_UI_SETTINGS };
+  }
+}
+
+export function saveTrendlineUiSettings(settings: TrendlineUiSettings): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizeTrendlineUiSettings(settings)));
+  } catch {
+    // Browsers can deny storage (private mode, policy, full quota). Settings are
+    // non-critical and must never take down the dashboard in that case.
+  }
+}

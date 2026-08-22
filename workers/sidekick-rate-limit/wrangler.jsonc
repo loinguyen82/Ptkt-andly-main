@@ -1,0 +1,19 @@
+{
+  "name": "spidertrade-sidekick-rate-limit",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-13",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SIDEKICK_RATE_LIMITER",
+        "class_name": "SidekickRateLimit"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SidekickRateLimit"]
+    }
+  ]
+}

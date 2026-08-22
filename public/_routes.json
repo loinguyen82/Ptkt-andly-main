@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "include": [
+    "/binance-api/*",
+    "/binance-futures-api/*",
+    "/api/ai/*",
+    "/api/sidekick/*",
+    "/api/demo/*",
+    "/api/engines/*",
+    "/api/alerts",
+    "/api/market-news",
+    "/api/trade-plans"
+  ],
+  "exclude": []
+}

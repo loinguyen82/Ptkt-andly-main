@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BinanceFuturesContract, BinanceFuturesKline } from "@/api/binanceFutures";
+import { createMarketSeriesKey, marketDataStore } from "@/features/market/market-data-store";
+import { useTimeframeReactionLevels } from "./useTimeframeReactionLevels";
+
+const api = vi.hoisted(() => ({ fetchFuturesKlines: vi.fn() }));
+const analysis = vi.hoisted(() => ({ analyze: vi.fn() }));
+
+vi.mock("@/api/binanceFutures", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/api/binanceFutures")>(),
+  fetchFuturesKlines: api.fetchFuturesKlines,
+}));
+
+vi.mock("./timeframeReactionEngine", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./timeframeReactionEngine")>(),
+  analyzeTimeframeReactionLevels: analysis.analyze,
+}));
+
+const candle: BinanceFuturesKline = {
+  openTime: 1,
+  closeTime: 2,
+  open: 100,
+  high: 101,
+  low: 99,
+  close: 100,
+  volume: 1,
+  isClosed: true,
+};
+
+const contract = (apiSymbol: string): BinanceFuturesContract => ({
+  apiSymbol,
+  displaySymbol: apiSymbol,
+  pair: apiSymbol,
+  baseAsset: apiSymbol.replace("USDT", ""),
+  quoteAsset: "USDT",
+  marginAsset: "USDT",
+  contractType: "PERPETUAL",
+  status: "TRADING",
+  onboardDate: 0,
+  pricePrecision: 2,
+  quantityPrecision: 3,
+  tickSize: 0.01,
+});
+
+afterEach(() => {
+  api.fetchFuturesKlines.mockReset();
+  analysis.analyze.mockReset();
+  marketDataStore.reset();
+});
+
+describe("timeframe reaction store integration", () => {
+  it("publishes successful timeframes, reports failures, and clears identity on a symbol switch", async () => {
+    api.fetchFuturesKlines.mockImplementation((symbol: string, interval: string) => (
+      symbol === "BTCUSDT" && interval === "1d"
+        ? Promise.reject(new Error("daily unavailable"))
+        : Promise.resolve([candle])
+    ));
+    analysis.analyze.mockImplementation(({ timeframe }: { timeframe: string }) => ({
+      long: { price: timeframe.length, score: 70 },
+    }));
+    const { result, rerender, unmount } = renderHook(
+      ({ market }) => useTimeframeReactionLevels(market, "4H"),
+      { initialProps: { market: contract("BTCUSDT") } },
+    );
+
+    await waitFor(() => expect(result.current.timeframeReactionLoading).toBe(false));
+    expect(result.current.timeframeReactionFailed).toEqual(["1D"]);
+    expect(Object.keys(result.current.timeframeReactionLevels).sort()).toEqual(["15M", "1H", "4H"]);
+    expect(api.fetchFuturesKlines).toHaveBeenCalledTimes(4);
+
+    rerender({ market: contract("ETHUSDT") });
+    expect(result.current.timeframeReactionLoading).toBe(true);
+    expect(result.current.timeframeReactionLevels).toEqual({});
+    await waitFor(() => expect(result.current.timeframeReactionLoading).toBe(false));
+    expect(result.current.timeframeReactionFailed).toEqual([]);
+    expect(api.fetchFuturesKlines).toHaveBeenCalledTimes(8);
+    unmount();
+  });
+
+  it("does not re-analyze when only a forming candle changes", async () => {
+    api.fetchFuturesKlines.mockResolvedValue([candle]);
+    analysis.analyze.mockImplementation(({ timeframe }: { timeframe: string }) => ({
+      long: { price: timeframe.length, score: 70 },
+    }));
+    const { result, unmount } = renderHook(() => useTimeframeReactionLevels(contract("BTCUSDT"), "4H"));
+
+    await waitFor(() => expect(result.current.timeframeReactionLoading).toBe(false));
+    const callsBeforeRunning = analysis.analyze.mock.calls.length;
+
+    act(() => {
+      marketDataStore.setRunning(createMarketSeriesKey("BTCUSDT", "4h"), {
+        ...candle,
+        openTime: 3,
+        closeTime: 4,
+        isClosed: false,
+      });
+    });
+
+    expect(analysis.analyze).toHaveBeenCalledTimes(callsBeforeRunning);
+    unmount();
+  });
+});

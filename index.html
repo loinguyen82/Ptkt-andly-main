@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>SpiderTrade | Góc nhìn thị trường</title>
+    <meta
+      name="description"
+      content="Theo dõi thị trường, vùng giá và kịch bản giao dịch bằng một giao diện rõ ràng, dễ hiểu."
+    />
+    <meta name="theme-color" content="#0a0e17" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SpiderTrade" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icon-192.svg" />
+    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      const isLocalDevelopment = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+      if (isLocalDevelopment) {
+        navigator.serviceWorker?.getRegistrations().then((registrations) => {
+          registrations.forEach((registration) => registration.unregister());
+        });
+      } else if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((registration) => registration.update()).catch(() => {
+            // Offline support is progressive enhancement; the dashboard stays
+            // usable if a host does not serve service-worker scope correctly.
+          });
+        });
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

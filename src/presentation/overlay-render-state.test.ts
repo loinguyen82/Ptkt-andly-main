@@ -1,0 +1,3 @@
+import { describe, expect, it } from "vitest";
+import { OverlayRenderState } from "@/presentation/overlay-render-state";
+describe("temporary overlay render state", () => { it("dims only automatic unpinned and unlocked objects", () => { const state = new OverlayRenderState(); state.applyMinimal([{ objectId: "auto", sourceEngine: "E", sourceSnapshotId: "s", rendererKind: "LINE", automatic: true, pinned: false, locked: false, visibleByLayer: true }, { objectId: "pinned", sourceEngine: "E", sourceSnapshotId: "s", rendererKind: "LINE", automatic: true, pinned: true, locked: false, visibleByLayer: true }], new Set()); expect(state.get("auto")).toBe("DIMMED"); expect(state.get("pinned")).toBe("DEFAULT"); }); });

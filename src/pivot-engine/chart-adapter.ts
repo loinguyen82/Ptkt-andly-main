@@ -1,0 +1,64 @@
+import {
+  LineStyle,
+  type IPriceLine,
+  type ISeriesApi,
+} from "lightweight-charts";
+import type { RendererPresentationHandle } from "@/presentation/renderer-presentation-bridge";
+import type { PivotIndicatorSettings, ProjectedPivotPoint } from "./types";
+
+export interface PivotChartAdapter {
+  mount(): void;
+  update(points: readonly (ProjectedPivotPoint | null)[], settings: PivotIndicatorSettings): void;
+  presentationHandles(): ReadonlyMap<string, RendererPresentationHandle>;
+  setVisible(visible: boolean): void;
+  destroy(): void;
+}
+
+type PivotLevelKey = "p" | "r1" | "r2" | "r3" | "s1" | "s2" | "s3";
+const LEVEL_KEYS: readonly PivotLevelKey[] = ["p", "r1", "r2", "r3", "s1", "s2", "s3"];
+const PLAIN_LEVEL_TITLES: Readonly<Record<PivotLevelKey, string>> = {
+  p: "Cân bằng",
+  r1: "Kháng cự gần",
+  r2: "Kháng cự tiếp",
+  r3: "Kháng cự xa",
+  s1: "Hỗ trợ gần",
+  s2: "Hỗ trợ tiếp",
+  s3: "Hỗ trợ xa",
+};
+function chartLineStyle(style: PivotIndicatorSettings["lineStyle"]): LineStyle { if (style === "dashed") return LineStyle.Dashed; if (style === "dotted") return LineStyle.Dotted; return LineStyle.Solid; }
+function showKeyFor(key: PivotLevelKey): keyof PivotIndicatorSettings { return `show${key[0].toUpperCase()}${key.slice(1)}` as keyof PivotIndicatorSettings; }
+
+export function createPivotChartAdapter(candleSeries: ISeriesApi<"Candlestick">): PivotChartAdapter {
+  const priceLines = new Map<PivotLevelKey, IPriceLine>();
+  const handles = new Map<string, RendererPresentationHandle>();
+  let mounted = false;
+  let chartVisible = true;
+  const removePriceLine = (key: PivotLevelKey) => { const line = priceLines.get(key); if (!line) return; candleSeries.removePriceLine(line); priceLines.delete(key); };
+  return {
+    mount() { mounted = true; },
+    update(points, settings) {
+      handles.clear();
+      let currentPoint: ProjectedPivotPoint | undefined;
+      for (let index = points.length - 1; index >= 0; index -= 1) {
+        const point = points[index];
+        if (point !== null) {
+          currentPoint = point;
+          break;
+        }
+      }
+      for (const key of LEVEL_KEYS) {
+        const visible = chartVisible && settings.enabled && Boolean(settings[showKeyFor(key)]) && currentPoint !== undefined;
+        if (!visible) { removePriceLine(key); continue; }
+        const options = { price: currentPoint[key], color: settings.colors[key], lineWidth: settings.lineWidth, lineStyle: chartLineStyle(settings.lineStyle), lineVisible: true, axisLabelVisible: settings.showPriceLabels, title: settings.showPriceLabels ? PLAIN_LEVEL_TITLES[key] : "" };
+        const existing = priceLines.get(key);
+        const line = existing ?? (mounted ? candleSeries.createPriceLine(options) : undefined);
+        if (existing) existing.applyOptions(options);
+        else if (line) priceLines.set(key, line);
+        if (line) handles.set(`pivot:${currentPoint.effectivePeriodId}:${key}`, { emphasize: () => line.applyOptions({ color: "#fef3c7", lineWidth: 4 }), dim: () => line.applyOptions({ color: "#5b4a2d", lineWidth: 1 }), reset: () => line.applyOptions(options) });
+      }
+    },
+    presentationHandles() { return new Map(handles); },
+    setVisible(visible) { chartVisible = visible; for (const line of priceLines.values()) line.applyOptions({ lineVisible: visible, axisLabelVisible: visible }); },
+    destroy() { handles.clear(); for (const key of LEVEL_KEYS) removePriceLine(key); mounted = false; },
+  };
+}
