@@ -9,3 +9,11 @@ playwright-report
 
 # Local Netlify folder
 .netlify
+
+# Local tool state and workspace metadata
+.claude
+.codex-remote-attachments
+.supabase-cli
+.supabase-home
+.wrangler
+supabase/.temp
