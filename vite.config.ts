@@ -40,8 +40,27 @@ export default defineConfig({
     exclude: ["e2e/**", "node_modules/**", "dist/**"],
   },
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
+    alias: [
+      {
+        find: "@/components/CandlestickChart",
+        replacement: path.resolve(__dirname, "./src/components/LiveCandlestickChart.tsx"),
+      },
+      {
+        find: "@/components/TradingHeader",
+        replacement: path.resolve(__dirname, "./src/components/LiveTradingHeader.tsx"),
+      },
+      {
+        find: "@/components/SidekickPanel",
+        replacement: path.resolve(__dirname, "./src/components/LiveSidekickPanel.tsx"),
+      },
+      {
+        find: "./dashboard/DashboardToolContent",
+        replacement: path.resolve(__dirname, "./src/pages/dashboard/LiveDashboardToolContent.tsx"),
+      },
+      {
+        find: "@",
+        replacement: path.resolve(__dirname, "./src"),
+      },
+    ],
   },
 });

@@ -1,6 +1,8 @@
 import type { BinanceFuturesContract, BinanceFuturesKline, BinanceFuturesTicker } from "@/api/binanceFutures";
 import type { TradingPair } from "@/data/tradingData";
 
+export type AnalysisAwareTradingPair = TradingPair & { analysisPrice?: number };
+
 export function formatPrice(value: number | undefined) {
   if (value === undefined || !Number.isFinite(value)) return "—";
   const digits = Math.abs(value) < 10 ? 4 : 2;
@@ -17,7 +19,16 @@ export function placeholderPair(contract: BinanceFuturesContract, fallback: Trad
 }
 
 export function selectedMarketPair(marketPair: TradingPair | null, contract: BinanceFuturesContract, ticker: BinanceFuturesTicker | undefined, fallback: TradingPair): TradingPair {
-  const pair = marketPair ?? placeholderPair(contract, fallback);
+  // useMarketData can retain a presentation price for degraded REST consumers
+  // while carrying the latest confirmed close separately for engine inputs.
+  // Normal live ticks are delivered through the external live-market lane.
+  if (marketPair) {
+    const analysisPrice = (marketPair as AnalysisAwareTradingPair).analysisPrice;
+    return analysisPrice !== undefined && Number.isFinite(analysisPrice) && analysisPrice > 0
+      ? { ...marketPair, currentPrice: analysisPrice }
+      : marketPair;
+  }
+  const pair = placeholderPair(contract, fallback);
   return ticker?.apiSymbol === contract.apiSymbol ? { ...pair, currentPrice: ticker.lastPrice } : pair;
 }
 

@@ -184,24 +184,25 @@ beforeEach(() => {
 });
 
 describe("DashboardToolContent", () => {
-  it("routes market data and the Ichimoku snapshot to the market panel", () => {
+  it("routes market data and the Ichimoku snapshot to the market panel", async () => {
     const props = makeProps();
 
     render(<DashboardToolContent {...props} activeTab="market" />);
 
-    expect(screen.getByTestId("market-panel")).toBeTruthy();
-    expect(screen.getByTestId("ichimoku-panel").textContent).toBe("snapshot-forwarded");
+    expect(await screen.findByTestId("market-panel")).toBeTruthy();
+    expect((await screen.findByTestId("ichimoku-panel")).textContent).toBe("snapshot-forwarded");
     expect(screen.queryByTestId("scanner-panel")).toBeNull();
     expect(screen.getByTestId("market-rsi-label").textContent).toBe("balanced");
     expect(props.market.classifyRsi).toHaveBeenCalledWith(55);
     expect(childCalls.market.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ pair: props.market.pair, rsi: 55 }));
   });
 
-  it("mounts Scanner and forwards scan, cancel, and selection callbacks", () => {
+  it("mounts Scanner and forwards scan, cancel, and selection callbacks", async () => {
     const props = makeProps();
 
     render(<DashboardToolContent {...props} activeTab="scanner" />);
 
+    await screen.findByTestId("scanner-panel");
     fireEvent.click(screen.getByRole("button", { name: "scan" }));
     fireEvent.click(screen.getByRole("button", { name: "cancel" }));
     fireEvent.click(screen.getByRole("button", { name: "select" }));
@@ -212,11 +213,12 @@ describe("DashboardToolContent", () => {
     expect(screen.queryByTestId("market-panel")).toBeNull();
   });
 
-  it("mounts News and forwards article, read-all, and refresh callbacks", () => {
+  it("mounts News and forwards article, read-all, and refresh callbacks", async () => {
     const props = makeProps();
 
     render(<DashboardToolContent {...props} activeTab="news" />);
 
+    await screen.findByTestId("news-panel");
     fireEvent.click(screen.getByRole("button", { name: "read" }));
     fireEvent.click(screen.getByRole("button", { name: "read-all" }));
     fireEvent.click(screen.getByRole("button", { name: "refresh" }));

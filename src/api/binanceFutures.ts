@@ -174,6 +174,7 @@ export function matchesBinanceKlineInterval(
   const unit = match[2];
   if (!Number.isSafeInteger(count) || count < 1) return false;
   if (unit === "M") return true;
+  if (unit !== "m" && unit !== "h" && unit !== "d" && unit !== "w") return false;
 
   const durationMs = count * BINANCE_FIXED_KLINE_UNIT_MS[unit];
   if (!Number.isSafeInteger(durationMs)) return false;

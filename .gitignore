@@ -6,6 +6,8 @@ dist
 .DS_Store
 test-results
 playwright-report
+*.tsbuildinfo
+deploy-*.zip
 
 # Local Netlify folder
 .netlify

@@ -41,13 +41,17 @@ export function createPivotChartAdapter(candleSeries: ISeriesApi<"Candlestick">)
       let currentPoint: ProjectedPivotPoint | undefined;
       for (let index = points.length - 1; index >= 0; index -= 1) {
         const point = points[index];
-        if (point !== null) {
+        if (point !== null && point !== undefined) {
           currentPoint = point;
           break;
         }
       }
+      if (!currentPoint) {
+        for (const key of LEVEL_KEYS) removePriceLine(key);
+        return;
+      }
       for (const key of LEVEL_KEYS) {
-        const visible = chartVisible && settings.enabled && Boolean(settings[showKeyFor(key)]) && currentPoint !== undefined;
+        const visible = chartVisible && settings.enabled && Boolean(settings[showKeyFor(key)]);
         if (!visible) { removePriceLine(key); continue; }
         const options = { price: currentPoint[key], color: settings.colors[key], lineWidth: settings.lineWidth, lineStyle: chartLineStyle(settings.lineStyle), lineVisible: true, axisLabelVisible: settings.showPriceLabels, title: settings.showPriceLabels ? PLAIN_LEVEL_TITLES[key] : "" };
         const existing = priceLines.get(key);
