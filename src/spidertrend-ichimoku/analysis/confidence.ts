@@ -62,6 +62,20 @@ function uniqueEvidence(items: Evidence[]): Evidence[] {
   });
 }
 
+function strongestEvidenceByRedundancyGroup(items: readonly Evidence[]): Map<string, string> {
+  const strongest = new Map<string, Evidence>();
+  for (const item of items) {
+    if (!item.redundancyGroup) continue;
+    const current = strongest.get(item.redundancyGroup);
+    if (!current
+      || item.score > current.score
+      || (item.score === current.score && item.id.localeCompare(current.id) < 0)) {
+      strongest.set(item.redundancyGroup, item);
+    }
+  }
+  return new Map([...strongest].map(([group, item]) => [group, item.id]));
+}
+
 const FAMILY_LABELS: Record<EvidenceFamily, string> = {
   ICHIMOKU: "Tín hiệu Ichimoku",
   STRUCTURE: "Cấu trúc giá",
@@ -81,18 +95,16 @@ export function scoreConfidence(args: {
   config?: ConfidenceConfig;
 }): ConfidenceResult {
   const config = args.config ?? DEFAULT_CONFIDENCE_CONFIG;
-  const all = [...collectEvidence(args.rules), ...(args.externalEvidence ?? [])];
-  const explicitContradictions = collectExplicitContradictions(args.rules);
+  const all = uniqueEvidence([...collectEvidence(args.rules), ...(args.externalEvidence ?? [])]);
+  const explicitContradictions = uniqueEvidence(collectExplicitContradictions(args.rules));
   const explicitContradictionIds = new Set(explicitContradictions.map(item => item.id));
 
-  // Khi bias trung lập, chỉ evidence NEUTRAL mới được coi là hỗ trợ.
-  // Bullish và bearish evidence trở thành hai lực đối nghịch, không được cộng chung.
+  // Neutral evidence describes uncertainty/transition (for example price inside
+  // Kumo). It must not increase a directional BULLISH/BEARISH confidence score.
+  // It only supports a genuinely NEUTRAL bias and otherwise remains context.
   const positive = args.direction === "NEUTRAL"
     ? all.filter(item => item.direction === "NEUTRAL" && !explicitContradictionIds.has(item.id))
-    : all.filter(item =>
-      (item.direction === args.direction || item.direction === "NEUTRAL") &&
-      !explicitContradictionIds.has(item.id),
-    );
+    : all.filter(item => item.direction === args.direction && !explicitContradictionIds.has(item.id));
 
   const directionalContradictions = args.direction === "NEUTRAL"
     ? all.filter(item => item.direction !== "NEUTRAL")
@@ -101,14 +113,13 @@ export function scoreConfidence(args: {
 
   const familyScores: Partial<Record<EvidenceFamily, number>> = {};
   const familyReasons = new Map<EvidenceFamily, string[]>();
-  const seenRedundancy = new Set<string>();
+  const strongestByGroup = strongestEvidenceByRedundancyGroup(positive);
 
   for (const item of positive) {
-    let score = item.score;
-    if (item.redundancyGroup) {
-      if (seenRedundancy.has(item.redundancyGroup)) score *= config.redundancyMultiplier;
-      seenRedundancy.add(item.redundancyGroup);
-    }
+    const isRedundant = item.redundancyGroup
+      ? strongestByGroup.get(item.redundancyGroup) !== item.id
+      : false;
+    const score = isRedundant ? item.score * config.redundancyMultiplier : item.score;
     const current = familyScores[item.family] ?? 0;
     familyScores[item.family] = Math.min(config.familyCaps[item.family], current + score);
     const reasons = familyReasons.get(item.family) ?? [];
@@ -116,20 +127,21 @@ export function scoreConfidence(args: {
     familyReasons.set(item.family, reasons);
   }
 
-  let mtfScore = 0;
+  let mtfAlignmentBonus = 0;
+  let mtfConflictPenalty = 0;
   const mtfReasons: string[] = [];
   for (const row of args.timeframeContext ?? []) {
     if (row.relationshipToPrimary === "ALIGNED") {
-      mtfScore += 3;
+      mtfAlignmentBonus += 3;
       mtfReasons.push(`${row.timeframe} đồng thuận`);
     }
     if (row.relationshipToPrimary === "CONFLICTING") {
-      mtfScore -= 4;
+      mtfConflictPenalty += 4;
       mtfReasons.push(`${row.timeframe} xung đột`);
     }
   }
   familyScores.TIMEFRAME = clamp(
-    (familyScores.TIMEFRAME ?? 0) + Math.max(0, mtfScore),
+    (familyScores.TIMEFRAME ?? 0) + mtfAlignmentBonus,
     0,
     config.familyCaps.TIMEFRAME,
   );
@@ -137,10 +149,9 @@ export function scoreConfidence(args: {
 
   const rawPositive = Object.values(familyScores).reduce((sum, value) => sum + (value ?? 0), 0);
   const contradictionPenalty = contradictions.reduce((sum, item) => sum + item.score, 0) * config.contradictionMultiplier;
-  // MTF conflict applies a double penalty: aligned timeframes add to TIMEFRAME family (+3 each),
-  // but conflicting ones are excluded from TIMEFRAME (line 132) AND subtract via this penalty (-4 each direct).
-  // This asymmetry strongly discourages counter-trend entries.
-  const mtfConflictPenalty = Math.max(0, -mtfScore);
+  // Alignment and conflict are independent facts. An aligned lower timeframe
+  // may add support, but it must never erase a conflicting higher timeframe.
+  // Keep the existing +3 / -4 policy while applying each side separately.
 
   // Neutral không được mặc định khởi đầu ở 35 rồi trông có vẻ chắc chắn.
   const base = args.direction === "NEUTRAL" ? 25 : 35;

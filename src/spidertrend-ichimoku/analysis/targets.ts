@@ -72,6 +72,19 @@ function clusterLevels(
   return clusters;
 }
 
+function strongestLevelPerSource(levels: readonly ConfluenceLevel[]): ConfluenceLevel[] {
+  const strongest = new Map<ConfluenceLevel["source"], ConfluenceLevel>();
+  for (const level of levels) {
+    const current = strongest.get(level.source);
+    if (!current
+      || level.strength > current.strength
+      || (level.strength === current.strength && level.id.localeCompare(current.id) < 0)) {
+      strongest.set(level.source, level);
+    }
+  }
+  return [...strongest.values()];
+}
+
 function scoreCluster(
   cluster: LevelCluster,
   currentPrice: number,
@@ -79,14 +92,18 @@ function scoreCluster(
   direction: Bias,
 ): Omit<TargetZone, "id" | "rank" | "direction"> {
   const representativePrice = (cluster.min + cluster.max) / 2;
-  const familyCount = new Set(cluster.levels.map(level => level.family)).size;
-  const sourceCount = new Set(cluster.levels.map(level => level.source)).size;
-  const rawStrength = cluster.levels.reduce((sum, level) => sum + level.strength, 0);
+  // Tenkan/Kijun/Kumo or multiple nearby Pivot levels are correlated evidence
+  // from one engine source. Keep every member for explanation, but only the
+  // strongest member of each source may increase target strength.
+  const independentLevels = strongestLevelPerSource(cluster.levels);
+  const familyCount = new Set(independentLevels.map(level => level.family)).size;
+  const sourceCount = independentLevels.length;
+  const rawStrength = independentLevels.reduce((sum, level) => sum + level.strength, 0);
   const distanceAtr = atr > 0 ? Math.abs(representativePrice - currentPrice) / atr : 0;
   const diversityBonus = familyCount * 6 + sourceCount * 3;
 
   const attractionScore = clamp(rawStrength + diversityBonus + Math.max(0, 15 - distanceAtr * 3), 0, 100);
-  const resistanceScore = clamp(rawStrength * 0.8 + cluster.levels.length * 5 + diversityBonus, 0, 100);
+  const resistanceScore = clamp(rawStrength * 0.8 + independentLevels.length * 5 + diversityBonus, 0, 100);
   const reachabilityScore = clamp(100 - distanceAtr * 12 - resistanceScore * 0.25 + attractionScore * 0.25, 0, 100);
   const breakScore = clamp(75 - resistanceScore * 0.55 + Math.max(0, 15 - distanceAtr * 2), 0, 100);
 
@@ -118,7 +135,9 @@ function clusterClass(
   config: TargetConfig,
 ): "DROP" | "CHECKPOINT" | "TARGET" {
   const percent = Math.abs(scored.distancePercentMid);
-  const familyCount = new Set(scored.confluences.map(level => level.family)).size;
+  const independentLevels = strongestLevelPerSource(scored.confluences);
+  const familyCount = new Set(independentLevels.map(level => level.family)).size;
+  const sourceCount = independentLevels.length;
 
   const distanceQualified =
     percent >= config.minimumTargetPercent ||
@@ -135,7 +154,7 @@ function clusterClass(
   const meaningfulCheckpoint =
     percent >= config.minimumCheckpointPercent ||
     scored.distanceAtr >= config.minimumCheckpointAtr ||
-    scored.confluences.length >= 2;
+    sourceCount >= 2;
 
   return meaningfulCheckpoint ? "CHECKPOINT" : "DROP";
 }

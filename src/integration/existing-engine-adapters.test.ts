@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { adaptTrendline } from "./existing-engine-adapters";
+import { adaptIchimoku, adaptTrendline } from "./existing-engine-adapters";
+import { IchimokuRuleEngine, type Candle as IchimokuCandle } from "@/spidertrend-ichimoku";
 import type { EngineOutput, Trendline } from "@/spidertrend-auto-trendline";
 
 function line(id: string, tradeEligible: boolean): Trendline {
@@ -28,6 +29,25 @@ function line(id: string, tradeEligible: boolean): Trendline {
   };
 }
 
+function ichimokuCandles(count = 160): IchimokuCandle[] {
+  const interval = 60 * 60 * 1_000;
+  return Array.from({ length: count }, (_, index) => {
+    const center = 100 + index * 0.08 + Math.sin(index / 7) * 3;
+    return {
+      symbol: "BTCUSDT",
+      timeframe: "1H",
+      openTime: index * interval,
+      closeTime: (index + 1) * interval - 1,
+      open: center - 0.3,
+      high: center + 1,
+      low: center - 1,
+      close: center + 0.3,
+      volume: 100 + index,
+      isClosed: true,
+    };
+  });
+}
+
 describe("trendline Four-tab adapter", () => {
   it("excludes unconfirmed two-anchor candidates from route evidence", () => {
     const output: EngineOutput = {
@@ -43,5 +63,31 @@ describe("trendline Four-tab adapter", () => {
     const adapted = adaptTrendline(output);
     expect(adapted.levels.map((item) => item.id)).toEqual(["trendline:1H:confirmed"]);
     expect(adapted.objects.map((item) => item.objectId)).toEqual(["trendline:1H:confirmed"]);
+  });
+});
+
+describe("Ichimoku Four-tab adapter", () => {
+  it("publishes the current Kumo as one price zone alongside Tenkan and Kijun", () => {
+    const snapshot = new IchimokuRuleEngine().analyze({
+      candles: ichimokuCandles(),
+      tickSize: 0.1,
+      generatedAt: 1,
+    });
+    const cloudLower = snapshot.ichimoku.currentCloudLower.at(-1);
+    const cloudUpper = snapshot.ichimoku.currentCloudUpper.at(-1);
+    expect(cloudLower).toBeDefined();
+    expect(cloudUpper).toBeDefined();
+
+    const adapted = adaptIchimoku(snapshot);
+    const cloud = adapted.levels.find((item) => item.id === "ichimoku:1H:KumoCurrent");
+
+    expect(adapted.levels.map((item) => item.id)).toEqual(expect.arrayContaining([
+      "ichimoku:1H:Tenkan",
+      "ichimoku:1H:Kijun",
+      "ichimoku:1H:KumoCurrent",
+    ]));
+    expect(cloud?.zone).toEqual({ low: cloudLower, high: cloudUpper });
+    expect(adapted.objects.find((item) => item.objectId === cloud?.id)?.rendererKind).toBe("ZONE");
+    expect(adapted.evidence.find((item) => item.id === cloud?.id)?.priceZone).toEqual(cloud?.zone);
   });
 });

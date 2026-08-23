@@ -13,6 +13,19 @@ function overlap(level: ConfluenceLevel, min: number, max: number): boolean {
   return level.priceMax >= min && level.priceMin <= max;
 }
 
+function strongestObstaclePerSource(levels: readonly ConfluenceLevel[]): ConfluenceLevel[] {
+  const strongest = new Map<ConfluenceLevel["source"], ConfluenceLevel>();
+  for (const level of levels) {
+    const current = strongest.get(level.source);
+    if (!current
+      || level.strength > current.strength
+      || (level.strength === current.strength && level.id.localeCompare(current.id) < 0)) {
+      strongest.set(level.source, level);
+    }
+  }
+  return [...strongest.values()];
+}
+
 export function buildFuturePath(
   currentPrice: number,
   targets: TargetZone[],
@@ -31,12 +44,16 @@ export function buildFuturePath(
     const to = endpoints[i + 1]!;
     const min = Math.min(from, to);
     const max = Math.max(from, to);
-    const obstacles = levels.filter(level => overlap(level, min, max));
+    const target = targets[i];
+    const targetMemberIds = new Set(target?.confluences.map(level => level.id) ?? []);
+    // The destination cluster is handled by target resistance/behavior. Do not
+    // count it again as a transit obstacle before the path reaches that target.
+    const obstacles = levels.filter(level => overlap(level, min, max) && !targetMemberIds.has(level.id));
+    const independentObstacles = strongestObstaclePerSource(obstacles);
     const distance = Math.abs(to - from);
     const bins = Math.max(1, Math.ceil(distance / binSize));
-    const weighted = obstacles.reduce((sum, level) => sum + level.strength, 0);
+    const weighted = independentObstacles.reduce((sum, level) => sum + level.strength, 0);
     const density = clamp(weighted / bins, 0, 100);
-    const target = targets[i];
 
     segments.push({
       fromPrice: from,
