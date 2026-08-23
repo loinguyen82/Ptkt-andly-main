@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Evidence, RuleResult } from "../types";
+import type { Evidence, RuleResult, TimeframeContextRow } from "../types";
 import { scoreConfidence } from "./confidence";
 
 function evidence(id: string, direction: Evidence["direction"], score: number): Evidence {
@@ -26,6 +26,20 @@ function rule(contradictions: Evidence[] = []): RuleResult {
     contradictions,
     linkedChartObjects: [],
     provisional: false,
+  };
+}
+
+function mtf(
+  timeframe: TimeframeContextRow["timeframe"],
+  relationshipToPrimary: TimeframeContextRow["relationshipToPrimary"],
+): TimeframeContextRow {
+  return {
+    timeframe,
+    regime: "NEUTRAL_RANGE",
+    bias: relationshipToPrimary === "CONFLICTING" ? "BEARISH" : "BULLISH",
+    confidenceScore: 50,
+    lastClosedCandleTime: 100,
+    relationshipToPrimary,
   };
 }
 
@@ -75,5 +89,22 @@ describe("confidence scoring", () => {
 
     expect(result.positive).toContainEqual(neutral);
     expect(result.score).toBeGreaterThan(25);
+  });
+
+  it("does not let aligned timeframes cancel an explicit MTF conflict penalty", () => {
+    const alignedOnly = scoreConfidence({
+      direction: "BULLISH",
+      rules: [rule()],
+      timeframeContext: [mtf("15M", "ALIGNED"), mtf("4H", "ALIGNED")],
+    });
+    const mixed = scoreConfidence({
+      direction: "BULLISH",
+      rules: [rule()],
+      timeframeContext: [mtf("15M", "ALIGNED"), mtf("4H", "ALIGNED"), mtf("1D", "CONFLICTING")],
+    });
+
+    expect(mixed.familyScores.TIMEFRAME).toBe(6);
+    expect(mixed.mtfConflictPenalty).toBe(4);
+    expect(mixed.score).toBeLessThan(alignedOnly.score);
   });
 });
