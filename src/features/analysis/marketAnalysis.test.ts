@@ -31,8 +31,8 @@ describe("market analysis helpers", () => {
     expect(marketTrend({ bullish: 50, bearish: 50 } as never)).toBe("Đi ngang");
   });
 
-  it("keeps the confirmed-close price once an official market snapshot exists", () => {
-    const marketPair = { apiSymbol: "BTCUSDT", currentPrice: 100 } as never;
+  it("uses confirmed-close metadata instead of the degraded presentation price", () => {
+    const marketPair = { apiSymbol: "BTCUSDT", currentPrice: 105, analysisPrice: 100 } as never;
     const contract = { apiSymbol: "BTCUSDT" } as never;
     const ticker = { apiSymbol: "BTCUSDT", lastPrice: 105 } as never;
 
