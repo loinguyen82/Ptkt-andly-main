@@ -9,6 +9,7 @@ import {
 import type { Candle } from "@/core/types";
 import { timeframes, type Timeframe } from "@/data/tradingData";
 import { analyzeStructure, type StructureSnapshot } from "@/engines/structure-hierarchy";
+import { dailyPivotIchimokuExternalLevels } from "@/features/analysis/ichimokuExternalLevels";
 import { buildTrendlineAnalysis } from "@/features/analysis/trendlineAnalysis";
 import { resolveMtfTimeframes } from "@/features/market/mtf-timeframe-policy";
 import type { DataCoverage, FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
@@ -20,7 +21,7 @@ import { buildCurrentDailyPivotRecords, type DailyBar, type DailyPivotRecord } f
 import { BINANCE_DAILY_PERIOD_MS, getBinanceDailyPeriodId } from "@/pivot-engine/binance-daily-adapter";
 import { spiderCandleFromBinance } from "@/spidertrend-ichimoku/binance-adapter";
 import { MultiTimeframeIchimokuManager } from "@/spidertrend-ichimoku/mtf/manager";
-import type { ConfluenceLevel, IchimokuAnalysisSnapshot, Timeframe as IchimokuTimeframe } from "@/spidertrend-ichimoku/types";
+import type { IchimokuAnalysisSnapshot, Timeframe as IchimokuTimeframe } from "@/spidertrend-ichimoku/types";
 
 export interface FourTabTrainingInput {
   symbol: string;
@@ -92,28 +93,6 @@ function currentPivot(
   })[0] ?? null;
 }
 
-function pivotExternalLevels(record: DailyPivotRecord | null): ConfluenceLevel[] {
-  if (!record) return [];
-  return Object.entries({
-    p: record.p,
-    r1: record.r1,
-    r2: record.r2,
-    r3: record.r3,
-    s1: record.s1,
-    s2: record.s2,
-    s3: record.s3,
-  }).map(([name, price]) => ({
-    id: `pivot:${record.effectivePeriodId}:${name}`,
-    source: "PIVOT",
-    family: "GEOMETRY",
-    priceMin: price,
-    priceMax: price,
-    strength: 1,
-    timeframe: "1D",
-    label: `Daily Pivot ${name.toUpperCase()}`,
-  }));
-}
-
 function structureSnapshot(
   symbol: string,
   timeframe: string,
@@ -177,7 +156,7 @@ function buildIchimoku(
   pivot: DailyPivotRecord | null,
 ): IchimokuAnalysisSnapshot | null {
   const mtf = resolveMtfTimeframes(primaryTimeframe);
-  const manager = new MultiTimeframeIchimokuManager({ version: "1.1.0" });
+  const manager = new MultiTimeframeIchimokuManager();
   const seeds: Parameters<MultiTimeframeIchimokuManager["seedMany"]>[1][number][] = [];
   const seen = new Set<string>();
   for (const timeframe of [mtf.lower, mtf.higher, primaryTimeframe]) {
@@ -195,7 +174,7 @@ function buildIchimoku(
       timeframe: timeframe as IchimokuTimeframe,
       candles,
       tickSize: input.tickSize,
-      ...(timeframe === primaryTimeframe ? { externalLevels: pivotExternalLevels(pivot) } : {}),
+      ...(timeframe === primaryTimeframe ? { externalLevels: dailyPivotIchimokuExternalLevels(pivot) } : {}),
     });
   }
   if (!seeds.some((seed) => seed.timeframe === primaryTimeframe)) return null;
