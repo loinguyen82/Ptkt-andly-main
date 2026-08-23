@@ -55,6 +55,26 @@ describe("stateful scenarios and replay", () => {
     expect(engine.update({ ...input, close: 131, asOfCloseTime: 4 }).reachedTargets).toEqual(["x", "y", "z"]);
   });
 
+  it("counts a bullish target traded through by a later closed candle even when it closes back below", () => {
+    const engine = new ScenarioEngineV2();
+    const input = { symbol: "BTC", timeframe: "1H", direction: "BULLISH" as const, trigger: cluster("t", 100), invalidation: cluster("i", 90), targetX: cluster("x", 110), structureClear: true };
+    engine.update({ ...input, close: 101, asOfCloseTime: 1, latestClosedCandle: closedCandle(1, 99, 102, 99, 101) });
+    expect(engine.update({ ...input, close: 101.5, asOfCloseTime: 2, latestClosedCandle: closedCandle(2, 100.5, 102, 100, 101.5) })).toMatchObject({ state: "CONFIRMED", reachedTargets: [] });
+
+    const touched = engine.update({ ...input, close: 106, asOfCloseTime: 3, latestClosedCandle: closedCandle(3, 101.5, 111, 101, 106) });
+    expect(touched.reachedTargets).toEqual(["x"]);
+  });
+
+  it("counts a bearish target traded through by a later closed candle even when it closes back above", () => {
+    const engine = new ScenarioEngineV2();
+    const input = { symbol: "BTC", timeframe: "1H", direction: "BEARISH" as const, trigger: cluster("t", 100), invalidation: cluster("i", 110), targetX: cluster("x", 90), structureClear: true };
+    engine.update({ ...input, close: 99, asOfCloseTime: 1, latestClosedCandle: closedCandle(1, 101, 101.2, 98.8, 99) });
+    expect(engine.update({ ...input, close: 98.5, asOfCloseTime: 2, latestClosedCandle: closedCandle(2, 99.5, 100, 98, 98.5) })).toMatchObject({ state: "CONFIRMED", reachedTargets: [] });
+
+    const touched = engine.update({ ...input, close: 94, asOfCloseTime: 3, latestClosedCandle: closedCandle(3, 98.5, 99, 89, 94) });
+    expect(touched.reachedTargets).toEqual(["x"]);
+  });
+
   it("re-arms identical geometry under a new lifecycle after terminal invalidation", () => {
     const engine = new ScenarioEngineV2();
     const input = { symbol: "BTC", timeframe: "1H", direction: "BULLISH" as const, trigger: cluster("t", 100), invalidation: cluster("i", 90), targetX: cluster("x", 110), structureClear: true };
