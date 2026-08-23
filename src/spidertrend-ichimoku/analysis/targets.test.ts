@@ -54,6 +54,30 @@ describe("target zones", () => {
     expect(duplicated[0].resistanceScore).toBe(single[0].resistanceScore);
   });
 
+  it("does not inflate target strength with different sources from one evidence family", () => {
+    const strongestGeometryOnly = buildTargetZones({
+      currentPrice: 100,
+      direction: "BULLISH",
+      atr: 2,
+      levels: [level("pivot", 105, 105, "PIVOT", "GEOMETRY", 10)],
+    });
+    const correlatedGeometry = buildTargetZones({
+      currentPrice: 100,
+      direction: "BULLISH",
+      atr: 2,
+      levels: [
+        level("pivot", 105, 105, "PIVOT", "GEOMETRY", 10),
+        level("trendline", 105, 105, "TRENDLINE", "GEOMETRY", 9),
+        level("fib", 105, 105, "FIBONACCI", "GEOMETRY", 8),
+      ],
+    });
+
+    expect(correlatedGeometry).toHaveLength(1);
+    expect(correlatedGeometry[0].attractionScore).toBe(strongestGeometryOnly[0].attractionScore);
+    expect(correlatedGeometry[0].resistanceScore).toBe(strongestGeometryOnly[0].resistanceScore);
+    expect(correlatedGeometry[0].confluences).toHaveLength(3);
+  });
+
   it("does not create a checkpoint from two correlated levels of one source", () => {
     const correlated = buildTargetZones({
       currentPrice: 100,
@@ -74,6 +98,31 @@ describe("target zones", () => {
     expect(correlated).toEqual([]);
     expect(independent).toHaveLength(1);
     expect(independent[0].rank).toBe("CHECKPOINT");
+  });
+
+  it("requires family diversity for a proximity-only checkpoint", () => {
+    const sameFamily = buildTargetZones({
+      currentPrice: 100,
+      direction: "BULLISH",
+      atr: 10,
+      levels: [
+        level("pivot", 100.04, 100.04, "PIVOT", "GEOMETRY"),
+        level("trendline", 100.04, 100.04, "TRENDLINE", "GEOMETRY"),
+      ],
+    });
+    const differentFamilies = buildTargetZones({
+      currentPrice: 100,
+      direction: "BULLISH",
+      atr: 10,
+      levels: [
+        level("pivot", 100.04, 100.04, "PIVOT", "GEOMETRY"),
+        level("kijun", 100.04, 100.04, "ICHIMOKU", "ICHIMOKU"),
+      ],
+    });
+
+    expect(sameFamily).toEqual([]);
+    expect(differentFamilies).toHaveLength(1);
+    expect(differentFamilies[0].rank).toBe("CHECKPOINT");
   });
 
   it("validates price, volatility, and tick metadata", () => {
