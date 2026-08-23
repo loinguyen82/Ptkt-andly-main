@@ -7,12 +7,13 @@ export interface InAppAlert { id: string; scenarioId: string; snapshotId: string
 
 export function confirmedAlert(snapshot: FourTabAnalysisSnapshot): InAppAlert | null {
   const scenario = snapshot.decisionScenario;
-  if (!snapshot.snapshotId.trim() || !snapshot.symbol.trim() || !snapshot.primaryTimeframe.trim() || scenario.state !== "CONFIRMED" || !Number.isFinite(scenario.confirmedAt) || (scenario.confirmedAt ?? 0) <= 0 || scenario.confirmedAt! > snapshot.asOfCloseTime || scenario.direction === "NEUTRAL") return null;
+  const confirmedAt = scenario.confirmedAt;
+  if (!snapshot.snapshotId.trim() || !snapshot.symbol.trim() || !snapshot.primaryTimeframe.trim() || scenario.state !== "CONFIRMED" || typeof confirmedAt !== "number" || !Number.isFinite(confirmedAt) || confirmedAt <= 0 || confirmedAt > snapshot.asOfCloseTime || scenario.direction === "NEUTRAL") return null;
   if (!evaluateDecisionGate(snapshot).actionable) return null;
   const branch = scenario.branches?.find((item) => item.type === "PRIMARY");
   if (!branch?.checkpoint || !branch.targetX || !branch.invalidation || branch.direction !== scenario.direction) return null;
   const scenarioId = `scenario:${fingerprint({ symbol: snapshot.symbol, timeframe: snapshot.primaryTimeframe, direction: scenario.direction, checkpointId: branch.checkpoint.id, invalidationId: branch.invalidation.id })}`;
-  return { id: `alert:${fingerprint({ scenarioId, confirmedAt: scenario.confirmedAt })}`, scenarioId, snapshotId: snapshot.snapshotId, symbol: snapshot.symbol, timeframe: snapshot.primaryTimeframe, confirmedAt: scenario.confirmedAt, direction: scenario.direction, message: `${snapshot.symbol} ${snapshot.primaryTimeframe} · kịch bản ${scenario.direction === "BULLISH" ? "tăng" : "giảm"} đã xác nhận.` };
+  return { id: `alert:${fingerprint({ scenarioId, confirmedAt })}`, scenarioId, snapshotId: snapshot.snapshotId, symbol: snapshot.symbol, timeframe: snapshot.primaryTimeframe, confirmedAt, direction: scenario.direction, message: `${snapshot.symbol} ${snapshot.primaryTimeframe} · kịch bản ${scenario.direction === "BULLISH" ? "tăng" : "giảm"} đã xác nhận.` };
 }
 
 export class ConfirmedAlertStore {
