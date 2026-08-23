@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useFuturesContracts } from "@/features/market/useFuturesContracts";
 import { useMarketData } from "@/features/market/useMarketData";
-import { usePortfolioRuntimeCommands } from "@/features/futures-demo/portfolio-runtime-context";
 import { useMarketScanner } from "@/features/scanner/useMarketScanner";
 import type { ScannerTabResult } from "@/features/dashboardTabs";
 import { averageVolume as calculateAverageVolume, classifyRsi, selectedMarketPair } from "@/features/analysis/marketAnalysis";
@@ -44,6 +43,7 @@ import { SnapshotRegistry } from "@/runtime/snapshot-registry";
 import { publishConfirmedCandleSnapshot } from "@/runtime/mtf-snapshot-publisher";
 import { publishConfirmedStructureSnapshot } from "@/runtime/mtf-structure-publisher";
 import { closedKlines, isMtfMarketDataReadyFor, isMtfTimeframeFresh, type MtfTimeframes, useMtfMarketData } from "@/features/market/useMtfMarketData";
+import { resolveMtfTimeframes } from "@/features/market/mtf-timeframe-policy";
 import { DEFAULT_ANALYSIS_SOURCE_SETTINGS, type AnalysisSourceSettings } from "@/contracts/analysis-source-settings";
 import { loadAnalysisSources, loadPresentationSettings, saveAnalysisSources, savePresentationSettings } from "@/presentation/presentation-storage";
 import { DEFAULT_PRESENTATION_SETTINGS, type PresentationSettings } from "@/presentation/presentation-settings";
@@ -105,11 +105,7 @@ export default function TradingDashboard() {
   const { contracts, selectedContract, setSelectedContract, contractsLoading, contractsError, retryContracts } = useFuturesContracts({ fallbackContracts });
   const [timeframe, setTimeframe] = useState<Timeframe>("4H");
   const market = useMarketData(selectedContract, timeframe);
-  const mtfTimeframes = useMemo<MtfTimeframes>(() => ({
-    lower: "15M",
-    primary: timeframe,
-    higher: timeframe === "1W" ? "1W" : "1D",
-  }), [timeframe]);
+  const mtfTimeframes = useMemo<MtfTimeframes>(() => resolveMtfTimeframes(timeframe), [timeframe]);
   const mtfMarket = useMtfMarketData(selectedContract, mtfTimeframes);
   const mtfMarketReady = isMtfMarketDataReadyFor(mtfMarket, selectedContract.apiSymbol, mtfTimeframes);
   const { marketPair, marketLoading, marketError, marketWarning, retryMarket, refreshDailyKlines, klines, ticker, socketConnected, premiumIndex, openInterest, longShortRatio, lastUpdated, dailyKlines } = market;
@@ -220,13 +216,6 @@ export default function TradingDashboard() {
   const selectedPair = useMemo(() => {
     return selectedMarketPair(marketPair, selectedContract, ticker, tradingPairs[0]);
   }, [marketPair, selectedContract, ticker]);
-  // The paper account must keep evaluating TP/SL/pending orders even while
-  // the Futures tab itself is not mounted.
-  const demoFuturesCommands = usePortfolioRuntimeCommands();
-  const { applyMarketTick } = demoFuturesCommands;
-  useEffect(() => {
-    applyMarketTick(selectedContract.apiSymbol, selectedPair.currentPrice);
-  }, [applyMarketTick, selectedContract.apiSymbol, selectedPair.currentPrice]);
   const dailyPivotRecords = useMemo(() => {
     const dailyBars = dailyBarsFromFuturesKlines(selectedContract, dailyKlines, dailyPivotPeriod.effectiveFromMs);
     const historical = buildDailyPivotRecords(dailyBars);
