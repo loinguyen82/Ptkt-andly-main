@@ -9,6 +9,8 @@ import {
   type ScannerTabProps,
 } from "@/features/dashboardTabs";
 import MarketNewsTab, { type MarketNewsTabProps } from "@/features/market-news/MarketNewsTab";
+import SmartWatchlistPanel from "@/features/scanner/SmartWatchlistPanel";
+import SmartChecklistPanel from "@/features/strategy/SmartChecklistPanel";
 import type { IchimokuAnalysisSnapshot } from "@/spidertrend-ichimoku/types";
 
 const FuturesDemoTab = lazy(() => import("@/components/FuturesDemoTab"));
@@ -46,6 +48,15 @@ export default function DashboardToolContent({
       const { ichimokuSnapshot, ...marketProps } = market;
       return (
         <MarketTab {...marketProps}>
+          <SmartChecklistPanel
+            rsi={marketProps.rsi}
+            macd={marketProps.macd}
+            recentVolume={marketProps.recentVolume}
+            averageVolume={marketProps.averageVolume}
+            premium={marketProps.premium}
+            openInterest={marketProps.openInterest}
+            ichimokuSnapshot={ichimokuSnapshot}
+          />
           <details className="group border border-[#2b3139] bg-[#181a20]">
             <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between px-3 text-xs font-medium text-[#b7bdc6] hover:bg-[#1e2329]">
               Xu hướng nhiều lớp
@@ -57,7 +68,12 @@ export default function DashboardToolContent({
       );
     }
     case "scanner":
-      return <ScannerTab {...scanner} />;
+      return (
+        <>
+          <ScannerTab {...scanner} />
+          <SmartWatchlistPanel results={scanner.results} onSelect={scanner.onSelect} />
+        </>
+      );
     case "news":
       return <MarketNewsTab {...news} />;
     case "futures":
