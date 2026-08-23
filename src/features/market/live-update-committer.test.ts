@@ -1,23 +1,33 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createCoalescedLiveCommitter } from "./live-update-committer";
 
 describe("createCoalescedLiveCommitter", () => {
   it("commits the first value immediately and collapses a burst to the newest trailing value", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000);
+    let now = 1_000;
+    let scheduled: (() => void) | undefined;
+    let scheduledDelay = -1;
     const commits: number[] = [];
-    const committer = createCoalescedLiveCommitter((value: number) => commits.push(value), 1_000);
+    const committer = createCoalescedLiveCommitter((value: number) => commits.push(value), 1_000, {
+      now: () => now,
+      setTimeout: (handler, timeout) => {
+        scheduled = handler;
+        scheduledDelay = timeout;
+        return 1 as ReturnType<typeof globalThis.setTimeout>;
+      },
+      clearTimeout: () => undefined,
+    });
 
     committer.push(1);
-    vi.setSystemTime(1_200);
+    now = 1_200;
     committer.push(2);
-    vi.setSystemTime(1_400);
+    now = 1_400;
     committer.push(3);
 
     expect(commits).toEqual([1]);
-    vi.advanceTimersByTime(600);
+    expect(scheduledDelay).toBe(800);
+    now = 2_000;
+    scheduled?.();
     expect(commits).toEqual([1, 3]);
-    vi.useRealTimers();
   });
 
   it("commits immediately again once the interval has elapsed", () => {
