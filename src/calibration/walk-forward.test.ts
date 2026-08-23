@@ -100,7 +100,7 @@ describe("walk-forward calibration", () => {
     const context = builder.mock.calls[0][0];
     expect(context.trainSeries["1H"]).toEqual(candles.slice(0, 20));
     expect(context.trainSeries["4H"].every((candle) => candle.closeTime <= context.trainingCutoffCloseTime)).toBe(true);
-    expect(context.trainSeries["4H"].at(-1()?.closeTime).toBe(context.trainingCutoffCloseTime);
+    expect(context.trainSeries["4H"].at(-1)?.closeTime).toBe(context.trainingCutoffCloseTime);
   });
 
   it("fingerprints pre-cutoff auxiliary data but ignores auxiliary future bars", () => {
