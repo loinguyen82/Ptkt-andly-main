@@ -12,6 +12,24 @@ function crossedLine(previous: Candle, current: Candle, line: Trendline, previou
     : previous.close >= previousPrice && current.close < currentPrice;
 }
 
+function confirmedLineBreak(
+  beforeCross: Candle,
+  crossCandle: Candle,
+  confirmationCandle: Candle,
+  line: Trendline,
+  beforeCrossIndex: number,
+  crossIndex: number,
+  confirmationIndex: number,
+): boolean {
+  if (!crossedLine(beforeCross, crossCandle, line, beforeCrossIndex, crossIndex)) return false;
+  const confirmationPrice = linePriceAt(line.geometry, confirmationIndex);
+  // A close exactly on the line does not confirm a break. The second closed
+  // candle must remain beyond the line, matching core violation semantics.
+  return line.geometry.side === "UPPER"
+    ? confirmationCandle.close > confirmationPrice
+    : confirmationCandle.close < confirmationPrice;
+}
+
 function opposingTargets(lines: readonly Trendline[], direction: "LONG" | "SHORT", price: number, index: number, minimumGap = 0): { line: Trendline; price: number }[] {
   const sorted = lines.map(line => ({ line, price: linePriceAt(line.geometry, index) }))
     // A two-anchor construction candidate is useful for chart exploration,
@@ -47,6 +65,7 @@ export function generateTradeSignals(args: {
   if (candles.length < 3) return [];
   const i = candles.length - 1;
   const prev = i - 1;
+  const prePrev = i - 2;
   const entryIndicative = candles[i]!.close;
   const atr = calculateWilderAtr(candles, 14).at(-1);
   const targetGap = Number.isFinite(atr) ? atr! * settings.targetAtrBand : 0;
@@ -94,7 +113,10 @@ export function generateTradeSignals(args: {
       }
     }
 
-    if (settings.enableBreakoutSignals && line.geometry.side === "UPPER" && crossedLine(candles[prev]!, candles[i]!, line, prev, i) && targetsLong[0]) {
+    if (settings.enableBreakoutSignals
+      && line.geometry.side === "UPPER"
+      && confirmedLineBreak(candles[prePrev]!, candles[prev]!, candles[i]!, line, prePrev, prev, i)
+      && targetsLong[0]) {
       const stop = Math.min(candles[i]!.low, sourcePI) - settings.stopBufferTicks * args.tickSize;
       const target1 = targetsLong[0].price;
       const riskReward = rr(entryIndicative, stop, target1);
@@ -108,7 +130,10 @@ export function generateTradeSignals(args: {
       });
     }
 
-    if (settings.enableBreakoutSignals && line.geometry.side === "LOWER" && crossedLine(candles[prev]!, candles[i]!, line, prev, i) && targetsShort[0]) {
+    if (settings.enableBreakoutSignals
+      && line.geometry.side === "LOWER"
+      && confirmedLineBreak(candles[prePrev]!, candles[prev]!, candles[i]!, line, prePrev, prev, i)
+      && targetsShort[0]) {
       const stop = Math.max(candles[i]!.high, sourcePI) + settings.stopBufferTicks * args.tickSize;
       const target1 = targetsShort[0].price;
       const riskReward = rr(entryIndicative, stop, target1);
