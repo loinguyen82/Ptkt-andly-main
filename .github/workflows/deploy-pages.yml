@@ -13,6 +13,7 @@ concurrency:
 permissions:
   contents: read
   deployments: write
+  issues: write
 
 jobs:
   deploy:
@@ -35,6 +36,7 @@ jobs:
         run: npm run build
 
       - name: Deploy to Cloudflare Pages
+        id: deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -43,9 +45,36 @@ jobs:
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Smoke test production
+        id: smoke
         shell: bash
         run: |
           set -euo pipefail
           html="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 https://ptkt-andly.pages.dev/)"
           printf '%s' "$html" | grep -Fq '<title>SpiderTrade | Góc nhìn thị trường</title>'
           curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 https://ptkt-andly.pages.dev/manifest.json >/dev/null
+
+      - name: Report deployment status
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+        shell: bash
+        run: |
+          if [[ "$DEPLOY_OUTCOME" != "success" ]]; then
+            result="DEPLOY_FAILED"
+          elif [[ "$SMOKE_OUTCOME" != "success" ]]; then
+            result="SMOKE_FAILED"
+          else
+            result="SUCCESS"
+          fi
+
+          body="Production deploy: **${result}**
+
+          - Commit: \`${GITHUB_SHA}\`
+          - Deploy: \`${DEPLOY_OUTCOME}\`
+          - Smoke: \`${SMOKE_OUTCOME}\`
+          - URL: https://ptkt-andly.pages.dev/
+          - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+          gh issue comment 9 --repo "$GITHUB_REPOSITORY" --body "$body"
