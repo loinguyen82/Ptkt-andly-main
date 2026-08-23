@@ -4,6 +4,7 @@ import {
   marketDataStore,
   type MarketSeriesSnapshot,
 } from "./market-data-store";
+import { shouldRefreshPeriodicHistory } from "./market-scheduling";
 
 interface UseMarketDataSeriesOptions {
   limit: number;
@@ -26,6 +27,12 @@ interface UseMarketDataSeriesGroupOptions {
   enabled?: boolean;
   /** Re-render subscribers for forming-candle updates when true. */
   includeRunning?: boolean;
+}
+
+function currentVisibility() {
+  return typeof document !== "undefined" && document.visibilityState === "hidden"
+    ? "hidden" as const
+    : "visible" as const;
 }
 
 export function useMarketDataSeries(
@@ -68,13 +75,28 @@ export function useMarketDataSeries(
         forceRefresh,
       }).catch(() => undefined);
     };
+    const refreshIfVisible = () => {
+      if (shouldRefreshPeriodicHistory(currentVisibility())) refresh();
+    };
+    const onVisibilityChange = () => {
+      if (shouldRefreshPeriodicHistory(currentVisibility())) refresh();
+    };
+
+    // Preserve the existing eager initial load. Only recurring refreshes are
+    // suppressed while the tab is hidden, then refreshed immediately on return.
     refresh();
     const timer = refreshIntervalMs && refreshIntervalMs > 0
-      ? window.setInterval(refresh, refreshIntervalMs)
+      ? window.setInterval(refreshIfVisible, refreshIntervalMs)
       : undefined;
+    if (timer !== undefined && typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
     return () => {
       controller.abort();
       if (timer !== undefined) window.clearInterval(timer);
+      if (timer !== undefined && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
     };
   }, [enabled, forceRefresh, key, limit, refreshIntervalMs, refreshKey]);
 
@@ -132,13 +154,26 @@ export function useMarketDataSeriesGroup(
         }).catch(() => undefined);
       }
     };
+    const refreshIfVisible = () => {
+      if (shouldRefreshPeriodicHistory(currentVisibility())) refresh();
+    };
+    const onVisibilityChange = () => {
+      if (shouldRefreshPeriodicHistory(currentVisibility())) refresh();
+    };
+
     refresh();
     const timer = refreshIntervalMs && refreshIntervalMs > 0
-      ? window.setInterval(refresh, refreshIntervalMs)
+      ? window.setInterval(refreshIfVisible, refreshIntervalMs)
       : undefined;
+    if (timer !== undefined && typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
     return () => {
       controller.abort();
       if (timer !== undefined) window.clearInterval(timer);
+      if (timer !== undefined && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
     };
   }, [enabled, keyIdentity, refreshIntervalMs, requests]);
 
