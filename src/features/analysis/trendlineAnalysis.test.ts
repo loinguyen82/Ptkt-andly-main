@@ -46,24 +46,24 @@ describe("pivotConfluenceSources", () => {
     expect(pivotConfluenceSources(undefined)).toEqual([]);
   });
 
-  it("maps the seven classic levels with reference ids", () => {
+  it("maps the seven classic Daily levels with reference ids", () => {
     const sources = pivotConfluenceSources(pivotRecord);
     expect(sources).toHaveLength(7);
     expect(sources.map((source) => source.referenceId)).toEqual(["p", "r1", "r2", "r3", "s1", "s2", "s3"]);
-    expect(sources.every((source) => source.source === "pivot" && source.strength === 1)).toBe(true);
+    expect(sources.every((source) => source.source === "pivot" && source.strength === 1 && source.timeframe === "1D")).toBe(true);
   });
 });
 
 describe("ichimokuConfluenceSources", () => {
-  it("drops non-finite levels", () => {
-    expect(ichimokuConfluenceSources([101, Number.NaN, Number.POSITIVE_INFINITY, 99])).toEqual([
-      { source: "ichimoku", price: 101, strength: 1 },
-      { source: "ichimoku", price: 99, strength: 1 },
+  it("drops non-finite levels and tags the current timeframe", () => {
+    expect(ichimokuConfluenceSources([101, Number.NaN, Number.POSITIVE_INFINITY, 99], "4H")).toEqual([
+      { source: "ichimoku", timeframe: "4H", price: 101, strength: 1 },
+      { source: "ichimoku", timeframe: "4H", price: 99, strength: 1 },
     ]);
   });
 
   it("returns no sources when levels are missing", () => {
-    expect(ichimokuConfluenceSources(undefined)).toEqual([]);
+    expect(ichimokuConfluenceSources(undefined, "4H")).toEqual([]);
   });
 });
 
@@ -92,6 +92,7 @@ describe("buildTrendlineAnalysis", () => {
     expect(analysis.output.symbol).toBe("BTC/USDT");
     expect(analysis.output.timeframe).toBe("4H");
     expect(analysis.output.diagnostics.candleCount).toBeGreaterThan(0);
+    expect(analysis.ichimokuSources.every((source) => source.timeframe === "4H")).toBe(true);
   });
 
   it("keeps external engines out of native Trendline input while retaining Pivot as confluence", () => {

@@ -18,17 +18,24 @@ function isViolation(
   index: number,
   line: TrendlineGeometry,
 ): boolean {
-  // A violation is a breach event, not every subsequent bar that remains on
-  // the wrong side of the line. Counting every below-support/above-resistance
-  // close turns one break into an unbounded score penalty as time passes.
+  // A confirmed violation is one close crossing the line followed by the next
+  // closed candle remaining strictly beyond it. This avoids penalizing a wick/
+  // one-bar false break and matches the project's confirmed-break policy.
+  // Equality with the line is never a violation.
   const previous = candles[index - 1];
   const current = candles[index];
-  if (!previous || !current) return false;
+  const next = candles[index + 1];
+  if (!previous || !current || !next) return false;
   const previousLinePrice = linePriceAt(line, index - 1);
   const currentLinePrice = linePriceAt(line, index);
+  const nextLinePrice = linePriceAt(line, index + 1);
   return line.side === "UPPER"
-    ? previous.close <= previousLinePrice && current.close > currentLinePrice
-    : previous.close >= previousLinePrice && current.close < currentLinePrice;
+    ? previous.close <= previousLinePrice
+      && current.close > currentLinePrice
+      && next.close > nextLinePrice
+    : previous.close >= previousLinePrice
+      && current.close < currentLinePrice
+      && next.close < nextLinePrice;
 }
 
 function quantile(values: readonly number[], q: number): number {

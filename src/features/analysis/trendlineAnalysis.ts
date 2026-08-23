@@ -34,13 +34,28 @@ export interface TrendlineAnalysis {
 export function pivotConfluenceSources(record: DailyPivotRecord | undefined): ConfluenceSourceLevel[] {
   if (!record) return [];
   const levels = { p: record.p, r1: record.r1, r2: record.r2, r3: record.r3, s1: record.s1, s2: record.s2, s3: record.s3 };
-  return Object.entries(levels).map(([referenceId, price]) => ({ source: "pivot", price, strength: 1, referenceId }));
+  // These are classic Daily Pivot levels regardless of the chart timeframe.
+  return Object.entries(levels).map(([referenceId, price]) => ({
+    source: "pivot",
+    timeframe: "1D",
+    price,
+    strength: 1,
+    referenceId,
+  }));
 }
 
-export function ichimokuConfluenceSources(levels: readonly number[] | undefined): ConfluenceSourceLevel[] {
+export function ichimokuConfluenceSources(
+  levels: readonly number[] | undefined,
+  timeframe?: string,
+): ConfluenceSourceLevel[] {
   return (levels ?? [])
     .filter((price) => Number.isFinite(price))
-    .map((price) => ({ source: "ichimoku", price, strength: 1 }));
+    .map((price) => ({
+      source: "ichimoku",
+      ...(timeframe ? { timeframe } : {}),
+      price,
+      strength: 1,
+    }));
 }
 
 export function trendlineConfluenceSources(output: EngineOutput): ConfluenceSourceLevel[] {
@@ -74,7 +89,7 @@ export function trendlineAnalysisFromOutput(
   output: EngineOutput,
 ): TrendlineAnalysis {
   const pivotSources = pivotConfluenceSources(request.pivotRecord);
-  const ichimokuSources = ichimokuConfluenceSources(request.ichimokuLevels);
+  const ichimokuSources = ichimokuConfluenceSources(request.ichimokuLevels, request.timeframe);
   const trendlineSources = trendlineConfluenceSources(output);
 
   return {
