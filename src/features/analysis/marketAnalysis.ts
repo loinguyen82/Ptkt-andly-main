@@ -17,7 +17,11 @@ export function placeholderPair(contract: BinanceFuturesContract, fallback: Trad
 }
 
 export function selectedMarketPair(marketPair: TradingPair | null, contract: BinanceFuturesContract, ticker: BinanceFuturesTicker | undefined, fallback: TradingPair): TradingPair {
-  const pair = marketPair ?? placeholderPair(contract, fallback);
+  // Once the official market snapshot exists, its currentPrice is the latest
+  // confirmed close used by analysis. Live ticker prices are delivered through
+  // the external live-market lane and must not silently repaint engine inputs.
+  if (marketPair) return marketPair;
+  const pair = placeholderPair(contract, fallback);
   return ticker?.apiSymbol === contract.apiSymbol ? { ...pair, currentPrice: ticker.lastPrice } : pair;
 }
 
