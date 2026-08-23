@@ -4,6 +4,7 @@ import {
   classifyRsi,
   formatPrice,
   marketTrend,
+  selectedMarketPair,
 } from "./marketAnalysis";
 
 describe("market analysis helpers", () => {
@@ -28,5 +29,13 @@ describe("market analysis helpers", () => {
     expect(marketTrend({ bullish: 56, bearish: 44 } as never)).toBe("Tăng");
     expect(marketTrend({ bullish: 40, bearish: 60 } as never)).toBe("Giảm");
     expect(marketTrend({ bullish: 50, bearish: 50 } as never)).toBe("Đi ngang");
+  });
+
+  it("keeps the confirmed-close price once an official market snapshot exists", () => {
+    const marketPair = { apiSymbol: "BTCUSDT", currentPrice: 100 } as never;
+    const contract = { apiSymbol: "BTCUSDT" } as never;
+    const ticker = { apiSymbol: "BTCUSDT", lastPrice: 105 } as never;
+
+    expect(selectedMarketPair(marketPair, contract, ticker, marketPair).currentPrice).toBe(100);
   });
 });
