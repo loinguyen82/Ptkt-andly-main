@@ -114,20 +114,21 @@ export function scoreConfidence(args: {
     familyReasons.set(item.family, reasons);
   }
 
-  let mtfScore = 0;
+  let mtfAlignmentBonus = 0;
+  let mtfConflictPenalty = 0;
   const mtfReasons: string[] = [];
   for (const row of args.timeframeContext ?? []) {
     if (row.relationshipToPrimary === "ALIGNED") {
-      mtfScore += 3;
+      mtfAlignmentBonus += 3;
       mtfReasons.push(`${row.timeframe} đồng thuận`);
     }
     if (row.relationshipToPrimary === "CONFLICTING") {
-      mtfScore -= 4;
+      mtfConflictPenalty += 4;
       mtfReasons.push(`${row.timeframe} xung đột`);
     }
   }
   familyScores.TIMEFRAME = clamp(
-    (familyScores.TIMEFRAME ?? 0) + Math.max(0, mtfScore),
+    (familyScores.TIMEFRAME ?? 0) + mtfAlignmentBonus,
     0,
     config.familyCaps.TIMEFRAME,
   );
@@ -135,10 +136,9 @@ export function scoreConfidence(args: {
 
   const rawPositive = Object.values(familyScores).reduce((sum, value) => sum + (value ?? 0), 0);
   const contradictionPenalty = contradictions.reduce((sum, item) => sum + item.score, 0) * config.contradictionMultiplier;
-  // MTF conflict applies a double penalty: aligned timeframes add to TIMEFRAME family (+3 each),
-  // but conflicting ones are excluded from TIMEFRAME and subtract via this direct penalty (-4 each).
-  // This asymmetry strongly discourages counter-trend entries.
-  const mtfConflictPenalty = Math.max(0, -mtfScore);
+  // Alignment and conflict are independent facts. An aligned lower timeframe
+  // may add support, but it must never erase a conflicting higher timeframe.
+  // Keep the existing +3 / -4 policy while applying each side separately.
 
   // Neutral không được mặc định khởi đầu ở 35 rồi trông có vẻ chắc chắn.
   const base = args.direction === "NEUTRAL" ? 25 : 35;
