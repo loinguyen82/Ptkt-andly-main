@@ -30,11 +30,13 @@ import {
   mergeClosedMarketKlines,
 } from "./market-data-store";
 import { useMarketDataSeries } from "./useMarketDataSeries";
+import { createCoalescedLiveCommitter } from "./live-update-committer";
 
 export { mergeClosedMarketKlines } from "./market-data-store";
 
 const LIVE_TICKER_WATCHDOG_MS = LIVE_MARKET_UPDATE_INTERVAL_MS * 10;
 const KLINE_WATCHDOG_MS = LIVE_MARKET_UPDATE_INTERVAL_MS * 10;
+const LIVE_REACT_PRESENTATION_COMMIT_INTERVAL_MS = 1_000;
 
 const intervalDurationMs: Readonly<Record<Timeframe, number>> = {
   "1M": 60_000,
@@ -219,20 +221,29 @@ export function useMarketData(selectedContract: BinanceFuturesContract, timefram
     let watchdog: number | undefined;
     let reconnectAttempt = 0;
     let disposed = false;
-    const apply = (next: BinanceFuturesTicker) => {
+    const commitTickerToReact = createCoalescedLiveCommitter<BinanceFuturesTicker>((next) => {
       if (disposed || next.apiSymbol !== apiSymbol) return;
-      latestRealtimeTickerRef.current = { ticker: next, receivedAt: Date.now() };
-      tickerUnavailableRef.current = false;
       setTicker((current) => current ? { ...current, ...next } : next);
       setMarketPair((current) => current?.apiSymbol === next.apiSymbol
         ? { ...current, currentPrice: next.lastPrice }
         : tradingPairFromFuturesMarket(selectedContractRef.current, next, []));
-      setUnavailablePrimaryData((current) => current.filter((label) => label !== "giá 24h"));
+      setUnavailablePrimaryData((current) => current.includes("giá 24h")
+        ? current.filter((label) => label !== "giá 24h")
+        : current);
       if (primaryDataUnavailableRef.current) {
         primaryDataUnavailableRef.current = false;
         setMarketError("Chưa nhận được dữ liệu nến.");
       }
       setLastUpdated(Date.now());
+    }, LIVE_REACT_PRESENTATION_COMMIT_INTERVAL_MS);
+    const apply = (next: BinanceFuturesTicker) => {
+      if (disposed || next.apiSymbol !== apiSymbol) return;
+      latestRealtimeTickerRef.current = { ticker: next, receivedAt: Date.now() };
+      tickerUnavailableRef.current = false;
+      // Transport remains lossless in latestRealtimeTickerRef. Only the
+      // React-facing presentation lane is rate-limited to prevent a 2 Hz
+      // ticker stream from rerendering the full analysis dashboard tree.
+      commitTickerToReact.push(next);
     };
     const poll = async (): Promise<boolean> => {
       if (disposed) return false;
@@ -287,6 +298,7 @@ export function useMarketData(selectedContract: BinanceFuturesContract, timefram
     connect();
     return () => {
       disposed = true;
+      commitTickerToReact.cancel();
       restController.abort();
       stopPolling();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibilityChange);
