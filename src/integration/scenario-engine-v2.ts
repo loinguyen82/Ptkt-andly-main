@@ -50,6 +50,24 @@ function hasFavorableBody(candle: ScenarioClosedCandle, bullish: boolean): boole
   return bullish ? candle.close > candle.open : candle.close < candle.open;
 }
 
+function targetReached(
+  target: LevelCluster,
+  input: ScenarioInput,
+  bullish: boolean,
+  confirmedAt: number,
+): boolean {
+  const midpoint = zoneMidpoint(target);
+  const candle = input.latestClosedCandle;
+  // On candles after confirmation, the completed high/low is safe evidence that
+  // price actually traded through the target even when the candle later closed
+  // back inside. On the confirmation candle itself, only use the close because
+  // intrabar ordering relative to the confirming close is unknowable.
+  if (candle && input.asOfCloseTime > confirmedAt) {
+    return bullish ? candle.high >= midpoint : candle.low <= midpoint;
+  }
+  return bullish ? input.close >= midpoint : input.close <= midpoint;
+}
+
 export class ScenarioEngineV2 {
   private readonly scenarios = new Map<string, StatefulScenario>();
 
@@ -153,7 +171,7 @@ export class ScenarioEngineV2 {
     const reachedTargets = confirmedAt === undefined
       ? base.reachedTargets
       : targets.reduce<readonly string[]>((reached, target) => {
-        const hit = bullish ? input.close >= zoneMidpoint(target) : input.close <= zoneMidpoint(target);
+        const hit = targetReached(target, input, bullish, confirmedAt);
         return hit ? [...new Set([...reached, target.id])] : reached;
       }, base.reachedTargets);
     const next: StatefulScenario = { ...base, state, lastUpdatedCloseTime: input.asOfCloseTime, inputFingerprint, triggerHoldCount, confirmedAt, retestTouchedAt, reactionConfirmedAt, weakeningReason, invalidationReason, targetX: input.targetX, invalidation: input.invalidation, reachedTargets };
