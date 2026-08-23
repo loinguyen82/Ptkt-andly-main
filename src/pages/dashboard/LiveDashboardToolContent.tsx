@@ -2,6 +2,8 @@ import type { ComponentProps } from "react";
 import DashboardToolContent from "./DashboardToolContent";
 import { useLiveMarketSnapshot } from "@/features/market/live-market-store";
 
+export type { DashboardToolTabId } from "./DashboardToolContent";
+
 type Props = ComponentProps<typeof DashboardToolContent>;
 
 export default function LiveDashboardToolContent(props: Props) {
