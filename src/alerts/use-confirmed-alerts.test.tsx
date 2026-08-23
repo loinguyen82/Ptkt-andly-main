@@ -8,14 +8,26 @@ const level = { id: "checkpoint", zone: { low: 100, high: 100 }, members: [], in
 const invalidation = { ...level, id: "invalidation" };
 const targetX = { ...level, id: "target", zone: { low: 110, high: 110 } };
 const actionableInvalidation = { ...level, id: "actionable-invalidation", zone: { low: 90, high: 90 } };
+const fullCoverage: NonNullable<FourTabAnalysisSnapshot["dataCoverage"]> = {
+  availableTimeframes: ["15M", "1H", "1D"],
+  missingTimeframes: [],
+  sourceCutoffs: { "15M": 10, "1H": 10, "1D": 10 },
+  mtfContext: { lowerTiming: "AVAILABLE", higherRegime: "AVAILABLE", counterTrend: false },
+  label: "ĐẦY ĐỦ",
+};
 
 function snapshot(state: FourTabAnalysisSnapshot["decisionScenario"]["state"], confirmedAt?: number, snapshotId = "snapshot-1"): FourTabAnalysisSnapshot {
+  const cutoff = confirmedAt ?? 10;
   return {
     snapshotId,
     symbol: "BTCUSDT",
     primaryTimeframe: "1H",
-    asOfCloseTime: confirmedAt ?? 10,
+    asOfCloseTime: cutoff,
     engineSnapshotIds: {},
+    dataCoverage: {
+      ...fullCoverage,
+      sourceCutoffs: { "15M": cutoff, "1H": cutoff, "1D": cutoff },
+    },
     directionStructure: { label: "trend", direction: "BULLISH", reason: "TREND_UP" },
     priceMap: { checkpoint: level, invalidation },
     participationLiquidity: { label: "MODERATE", reason: "volume", partial: false },
@@ -66,8 +78,16 @@ describe("useConfirmedAlerts lifecycle", () => {
   });
 
   it("suppresses alerts when MTF coverage is missing", () => {
-    const snapshot = actionableSnapshot;
-    const blocked: FourTabAnalysisSnapshot = { ...snapshot("CONFIRMED", 10), dataCoverage: { availableTimeframes: [], missingTimeframes: ["4H"], label: "THIẾU DỮ LIỆU" } };
+    const blocked: FourTabAnalysisSnapshot = {
+      ...actionableSnapshot("CONFIRMED", 10),
+      dataCoverage: {
+        availableTimeframes: ["1H", "1D"],
+        missingTimeframes: ["15M"],
+        sourceCutoffs: { "1H": 10, "1D": 10 },
+        mtfContext: { lowerTiming: "MISSING", higherRegime: "AVAILABLE", counterTrend: false },
+        label: "KHÁ ĐẦY ĐỦ",
+      },
+    };
     const { result } = renderHook(() => useConfirmedAlerts(blocked));
     expect(result.current).toHaveLength(0);
   });
