@@ -13,6 +13,11 @@ export const MARKET_FALLBACK_JITTER_RATIO = 0.2;
 
 export type MarketPollVisibility = "visible" | "hidden";
 
+/** Periodic history refreshes are unnecessary while the document is hidden. */
+export function shouldRefreshPeriodicHistory(visibility: MarketPollVisibility): boolean {
+  return visibility === "visible";
+}
+
 /**
  * Return the next degraded-feed delay. A small bounded jitter prevents every
  * open tab from retrying the same Binance endpoint on one synchronized tick.
