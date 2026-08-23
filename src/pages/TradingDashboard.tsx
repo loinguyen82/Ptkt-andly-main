@@ -37,6 +37,7 @@ import {
 } from "@/pivot-engine";
 import { fibConfluenceEngine, type FibConfluenceConfig } from "@/confluence";
 import { useTrendlineAnalysis } from "@/features/analysis/useTrendlineAnalysis";
+import { buildOtherTimeframeFibConfluenceSources } from "@/features/analysis/mtfFibConfluence";
 import { buildMtfStructureRoleContext, structureDirection } from "@/integration/mtf-role-context";
 import { AsOfMtfCoordinator } from "@/integration/mtf-coordinator";
 import { SnapshotRegistry } from "@/runtime/snapshot-registry";
@@ -307,10 +308,32 @@ export default function TradingDashboard() {
     drawingInput: trendlineSettings.drawingInput,
   }), [currentPivotRecord, ichimokuLevels, klines, selectedContract.displaySymbol, selectedContract.tickSize, timeframe, trendlineSettings.drawingInput]);
   const trendlineAnalysis = useTrendlineAnalysis(trendlineRequest);
+  const otherTimeframeFibSources = useMemo(() => {
+    if (!mtfMarketReady) return [];
+    const series = [
+      ...(mtfTimeframes.lower !== timeframe ? [{ timeframe: mtfTimeframes.lower, candles: mtfMarket.lower }] : []),
+      ...(mtfTimeframes.higher !== timeframe && mtfTimeframes.higher !== mtfTimeframes.lower
+        ? [{ timeframe: mtfTimeframes.higher, candles: mtfMarket.higher }]
+        : []),
+    ];
+    return buildOtherTimeframeFibConfluenceSources(
+      timeframe,
+      {
+        symbol: selectedContract.apiSymbol,
+        tickSize: selectedContract.tickSize,
+        displayDecimals: selectedContract.pricePrecision,
+      },
+      series,
+    );
+  }, [mtfMarket.higher, mtfMarket.lower, mtfMarketReady, mtfTimeframes.higher, mtfTimeframes.lower, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe]);
+  const fibPolicySources = useMemo(
+    () => [...trendlineAnalysis.pivotSources, ...trendlineAnalysis.ichimokuSources, ...otherTimeframeFibSources],
+    [otherTimeframeFibSources, trendlineAnalysis.ichimokuSources, trendlineAnalysis.pivotSources],
+  );
   const fibConfluence = useMemo(() => {
     if (!activeAutoFibSnapshot) return null;
-    return fibConfluenceEngine.evaluate(activeAutoFibSnapshot, trendlineAnalysis.confluenceSources, FIB_CONFLUENCE_CONFIG, selectedContract.tickSize);
-  }, [activeAutoFibSnapshot, selectedContract.tickSize, trendlineAnalysis]);
+    return fibConfluenceEngine.evaluate(activeAutoFibSnapshot, fibPolicySources, FIB_CONFLUENCE_CONFIG, selectedContract.tickSize);
+  }, [activeAutoFibSnapshot, fibPolicySources, selectedContract.tickSize]);
   const fibVisibleRatios = fibDisplayMode === "all-levels" ? undefined : fibConfluence?.visibleRatios ?? [];
   const chartTrendlineSettings = useMemo(() => chartMode === "simple"
     ? { ...trendlineSettings, primaryLineCount: Math.min(2, trendlineSettings.primaryLineCount), supplementalLines: false, pulseEnabled: false }
