@@ -72,7 +72,7 @@ export function summarizeGroupStrategyResults(input: readonly GroupStrategyCombi
     identities.add(identity);
   });
 
-  const rows = input.map((combination) => {
+  const rows: RankedGroupStrategyCombination[] = input.map((combination) => {
     const report = combination.result.report;
     const walkForward = report.walkForward;
     return {
@@ -87,7 +87,7 @@ export function summarizeGroupStrategyResults(input: readonly GroupStrategyCombi
       confidenceIntervalWidth: report.confidenceIntervalWidth,
       gateAllowed: combination.result.gate.allowed,
       gateReason: combination.result.gate.reason,
-    } satisfies RankedGroupStrategyCombination;
+    };
   });
 
   rows.sort((left, right) => {
@@ -100,13 +100,18 @@ export function summarizeGroupStrategyResults(input: readonly GroupStrategyCombi
     return left.symbol.localeCompare(right.symbol) || left.timeframe.localeCompare(right.timeframe);
   });
 
-  const combinations = rows.map((row, index) => ({ ...row, rank: index + 1 }));
-  const withHitRate = combinations.filter((row): row is RankedGroupStrategyCombination & { observedHitRate: number } => finiteUnit(row.observedHitRate));
-  const totalHitSamples = withHitRate.reduce((sum, row) => sum + row.sampleCount, 0);
+  const combinations: RankedGroupStrategyCombination[] = rows.map((row, index) => ({ ...row, rank: index + 1 }));
+  const totalHitSamples = combinations.reduce(
+    (sum, row) => finiteUnit(row.observedHitRate) ? sum + row.sampleCount : sum,
+    0,
+  );
   const weightedObservedHitRate = totalHitSamples > 0
-    ? withHitRate.reduce((sum, row) => sum + row.observedHitRate * row.sampleCount, 0) / totalHitSamples
+    ? combinations.reduce(
+      (sum, row) => finiteUnit(row.observedHitRate) ? sum + row.observedHitRate * row.sampleCount : sum,
+      0,
+    ) / totalHitSamples
     : undefined;
-  const hitRates = withHitRate.map((row) => row.observedHitRate);
+  const hitRates = combinations.flatMap((row) => finiteUnit(row.observedHitRate) ? [row.observedHitRate] : []);
   const reliabilityRows = combinations.filter((row) => row.sampleCount > 0);
 
   return {
