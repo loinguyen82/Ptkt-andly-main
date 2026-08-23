@@ -14,6 +14,8 @@
     "src/integration/four-tab-snapshot-v2.ts",
     "src/integration/mtf-coverage.ts",
     "src/integration/decision-gate.ts",
-    "src/alerts/confirmed-alert.ts"
+    "src/alerts/confirmed-alert.ts",
+    "src/features/market/live-market-store.ts",
+    "src/features/analysis/marketAnalysis.ts"
   ]
 }
