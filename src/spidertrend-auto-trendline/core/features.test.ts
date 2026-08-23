@@ -13,6 +13,14 @@ const support: TrendlineGeometry = {
   intercept: 100,
 };
 
+const resistance: TrendlineGeometry = {
+  ...support,
+  id: "resistance",
+  side: "UPPER",
+  anchorA: { ...support.anchorA, side: "UPPER" },
+  anchorB: { ...support.anchorB, side: "UPPER" },
+};
+
 function candle(time: number, close: number): Candle {
   return {
     time,
@@ -24,25 +32,60 @@ function candle(time: number, close: number): Candle {
   };
 }
 
+function violations(candles: Candle[], line = support): number {
+  return extractFeatures(
+    candles,
+    candles.map(() => 1),
+    line,
+    0.1,
+    DEFAULT_ENGINE_SETTINGS,
+  ).violations;
+}
+
 describe("trendline violations", () => {
-  it("counts breach transitions instead of every bar that remains beyond support", () => {
-    const candles = [
+  it("counts only a breach transition confirmed by the following candle", () => {
+    expect(violations([
       candle(0, 101),
       candle(1, 101),
       candle(2, 99),
       candle(3, 98),
       candle(4, 101),
       candle(5, 99),
-    ];
+    ])).toBe(1);
+  });
 
-    const features = extractFeatures(
-      candles,
-      candles.map(() => 1),
-      support,
-      0.1,
-      DEFAULT_ENGINE_SETTINGS,
-    );
+  it("does not count a one-candle false break that immediately reclaims support", () => {
+    expect(violations([
+      candle(0, 101),
+      candle(1, 101),
+      candle(2, 99),
+      candle(3, 101),
+    ])).toBe(0);
+  });
 
-    expect(features.violations).toBe(2);
+  it("does not count a breach on the newest candle before confirmation exists", () => {
+    expect(violations([
+      candle(0, 101),
+      candle(1, 101),
+      candle(2, 99),
+    ])).toBe(0);
+  });
+
+  it("treats a close exactly on the line as non-violation", () => {
+    expect(violations([
+      candle(0, 101),
+      candle(1, 100),
+      candle(2, 100),
+      candle(3, 99),
+    ])).toBe(0);
+  });
+
+  it("applies the same confirmation policy to resistance breaks", () => {
+    expect(violations([
+      candle(0, 99),
+      candle(1, 99),
+      candle(2, 101),
+      candle(3, 102),
+    ], resistance)).toBe(1);
   });
 });
