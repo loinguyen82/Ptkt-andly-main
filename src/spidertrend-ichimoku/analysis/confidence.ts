@@ -85,14 +85,12 @@ export function scoreConfidence(args: {
   const explicitContradictions = collectExplicitContradictions(args.rules);
   const explicitContradictionIds = new Set(explicitContradictions.map(item => item.id));
 
-  // Khi bias trung lập, chỉ evidence NEUTRAL mới được coi là hỗ trợ.
-  // Bullish và bearish evidence trở thành hai lực đối nghịch, không được cộng chung.
+  // Neutral evidence describes uncertainty/transition (for example price inside
+  // Kumo). It must not increase a directional BULLISH/BEARISH confidence score.
+  // It only supports a genuinely NEUTRAL bias and otherwise remains context.
   const positive = args.direction === "NEUTRAL"
     ? all.filter(item => item.direction === "NEUTRAL" && !explicitContradictionIds.has(item.id))
-    : all.filter(item =>
-      (item.direction === args.direction || item.direction === "NEUTRAL") &&
-      !explicitContradictionIds.has(item.id),
-    );
+    : all.filter(item => item.direction === args.direction && !explicitContradictionIds.has(item.id));
 
   const directionalContradictions = args.direction === "NEUTRAL"
     ? all.filter(item => item.direction !== "NEUTRAL")
@@ -138,7 +136,7 @@ export function scoreConfidence(args: {
   const rawPositive = Object.values(familyScores).reduce((sum, value) => sum + (value ?? 0), 0);
   const contradictionPenalty = contradictions.reduce((sum, item) => sum + item.score, 0) * config.contradictionMultiplier;
   // MTF conflict applies a double penalty: aligned timeframes add to TIMEFRAME family (+3 each),
-  // but conflicting ones are excluded from TIMEFRAME (line 132) AND subtract via this penalty (-4 each direct).
+  // but conflicting ones are excluded from TIMEFRAME and subtract via this direct penalty (-4 each).
   // This asymmetry strongly discourages counter-trend entries.
   const mtfConflictPenalty = Math.max(0, -mtfScore);
 
