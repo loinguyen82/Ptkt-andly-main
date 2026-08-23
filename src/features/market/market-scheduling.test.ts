@@ -7,6 +7,7 @@ import {
   MARKET_FALLBACK_MAX_POLL_INTERVAL_MS,
   MARKET_HIDDEN_POLL_INTERVAL_MS,
   reconnectDelayMs,
+  shouldRefreshPeriodicHistory,
 } from "./market-scheduling";
 
 afterEach(() => {
@@ -39,6 +40,11 @@ describe("market refresh scheduling", () => {
   it("throttles hidden documents to the maximum polling interval", () => {
     expect(fallbackPollDelayMs(0, "hidden", 0)).toBe(30_000);
     expect(fallbackPollDelayMs(10, "hidden", 1)).toBe(30_000);
+  });
+
+  it("skips periodic history refreshes while hidden", () => {
+    expect(shouldRefreshPeriodicHistory("visible")).toBe(true);
+    expect(shouldRefreshPeriodicHistory("hidden")).toBe(false);
   });
 
   it("schedules one request at a time, backs off failures, and resets after success", async () => {
