@@ -89,6 +89,54 @@ describe("walk-forward calibration", () => {
     expect(result.evaluations.every((evaluation) => evaluation.provenance === "VERIFIED")).toBe(true);
   });
 
+  it("slices every auxiliary timeframe at the primary training cutoff", () => {
+    const builder = vi.fn(scenario);
+    runWalkForward({
+      ...input,
+      auxiliaryCandles: { "4H": candles },
+      stepBars: 30,
+      buildScenario: builder,
+    });
+    const context = builder.mock.calls[0][0];
+    expect(context.trainSeries["1H"]).toEqual(candles.slice(0, 20));
+    expect(context.trainSeries["4H"].every((candle) => candle.closeTime <= context.trainingCutoffCloseTime)).toBe(true);
+    expect(context.trainSeries["4H"].at(-1()?.closeTime).toBe(context.trainingCutoffCloseTime);
+  });
+
+  it("fingerprints pre-cutoff auxiliary data but ignores auxiliary future bars", () => {
+    const fingerprintBuilder: WalkForwardScenarioBuilder = (context) => ({
+      ...scenario(context)!,
+      modelSnapshotId: context.trainingFingerprint,
+      trainingCutoffCloseTime: context.trainingCutoffCloseTime,
+      trainingFingerprint: context.trainingFingerprint,
+    });
+    const baselineAux = candles.map((candle) => ({ ...candle }));
+    const changedPast = baselineAux.map((candle, index) => index === 0 ? { ...candle, close: 105 } : candle);
+    const changedFuture = baselineAux.map((candle, index) => index === 30 ? { ...candle, close: 105 } : candle);
+    const run = (auxiliary: readonly Candle[]) => runWalkForward({
+      ...input,
+      auxiliaryCandles: { "4H": auxiliary },
+      stepBars: 30,
+      buildScenario: fingerprintBuilder,
+    }).evaluations[0].modelSnapshotId;
+
+    expect(run(changedPast)).not.toBe(run(baselineAux));
+    expect(run(changedFuture)).toBe(run(baselineAux));
+  });
+
+  it("fails closed when the default Four-tab builder has no protected MTF histories", () => {
+    const result = runWalkForward({
+      segment: input.segment,
+      candles,
+      tickSize: input.tickSize,
+      trainBars: input.trainBars,
+      testBars: input.testBars,
+      stepBars: input.stepBars,
+    });
+    expect(result.report.walkForward?.evaluatedWindowCount).toBe(0);
+    expect(result.evaluations.every((evaluation) => evaluation.status === "NO_ACTIONABLE_SCENARIO")).toBe(true);
+  });
+
   it("rejects a scenario whose claimed training cutoff reaches into the future", () => {
     const lookaheadBuilder: WalkForwardScenarioBuilder = (context) => ({
       ...scenario(context)!,
