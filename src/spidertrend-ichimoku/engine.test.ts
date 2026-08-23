@@ -27,6 +27,12 @@ function candles(
 }
 
 describe("IchimokuRuleEngine", () => {
+  it("uses the evidence-integrity engine version by default", () => {
+    const engine = new IchimokuRuleEngine();
+    expect(engine.config.version).toBe("1.2.0");
+    expect(engine.analyze({ candles: candles(130), generatedAt: 1 }).version).toBe("1.2.0");
+  });
+
   it("produces replay-stable ids and supports an injectable generation time", () => {
     const engine = new IchimokuRuleEngine();
     const input = { candles: candles(130), tickSize: 0.1, generatedAt: 123_456 };

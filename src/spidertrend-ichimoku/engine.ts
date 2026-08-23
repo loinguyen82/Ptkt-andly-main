@@ -54,7 +54,7 @@ export type EngineConfigOverrides = Omit<Partial<EngineConfig>,
 };
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
-  version: "1.1.0",
+  version: "1.2.0",
   ichimoku: DEFAULT_ICHIMOKU_PARAMS,
   atrLength: 14,
   minimumBars: 104,

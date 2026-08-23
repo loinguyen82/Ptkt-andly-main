@@ -12,6 +12,7 @@ import {
 import CandlestickChart from "@/components/CandlestickChart";
 import TimeframeSelector from "@/components/TimeframeSelector";
 import { useTimeframeReactionLevels } from "@/features/analysis/useTimeframeReactionLevels";
+import { dailyPivotIchimokuExternalLevels } from "@/features/analysis/ichimokuExternalLevels";
 import TradingHeader from "@/components/TradingHeader";
 import AnalysisStatusBadge from "@/components/AnalysisStatusBadge";
 import FourTabAnalysisPanel from "@/components/FourTabAnalysisPanel";
@@ -58,7 +59,6 @@ import type { SidekickWorkspaceContext } from "@/sidekick/workspace-context";
 import { loadSidekickModel, saveSidekickModel, type SidekickModelId } from "@/sidekick/model-catalog";
 import { spiderCandleFromBinance } from "@/spidertrend-ichimoku/binance-adapter";
 import { MultiTimeframeIchimokuManager } from "@/spidertrend-ichimoku/mtf/manager";
-import type { ConfluenceLevel } from "@/spidertrend-ichimoku/types";
 import { useConfirmedAlerts } from "@/alerts/use-confirmed-alerts";
 import AppBottomNavigation, { type AppDestination } from "@/components/AppBottomNavigation";
 import {
@@ -92,15 +92,6 @@ const FIB_CONFLUENCE_CONFIG: FibConfluenceConfig = {
 };
 
 const fallbackContracts = tradingPairs.map(contractFromTradingPair);
-const pivotLevelLabels: Readonly<Record<string, string>> = {
-  p: "Mốc cân bằng",
-  r1: "Kháng cự gần",
-  r2: "Kháng cự tiếp theo",
-  r3: "Kháng cự xa",
-  s1: "Hỗ trợ gần",
-  s2: "Hỗ trợ tiếp theo",
-  s3: "Hỗ trợ xa",
-};
 
 export default function TradingDashboard() {
   const { contracts, selectedContract, setSelectedContract, contractsLoading, contractsError, retryContracts } = useFuturesContracts({ fallbackContracts });
@@ -233,30 +224,13 @@ export default function TradingDashboard() {
     );
   }, [dailyPivotPeriod.effectivePeriodId, dailyPivotRecords]);
   const rsi = useMemo(() => calculateRsi(klines), [klines]);
-  const ichimokuMtfManager = useMemo(() => new MultiTimeframeIchimokuManager({ version: "1.1.0" }), []);
+  const ichimokuMtfManager = useMemo(() => new MultiTimeframeIchimokuManager(), []);
   const fourTabOrchestrator = useMemo(() => new FourTabAnalysisOrchestrator(), []);
   const fourTabRuntime = useMemo(() => new FourTabSnapshotRuntime(), []);
-  const ichimokuExternalLevels = useMemo<ConfluenceLevel[]>(() => {
-    if (!currentPivotRecord) return [];
-    return Object.entries({
-      p: currentPivotRecord.p,
-      r1: currentPivotRecord.r1,
-      r2: currentPivotRecord.r2,
-      r3: currentPivotRecord.r3,
-      s1: currentPivotRecord.s1,
-      s2: currentPivotRecord.s2,
-      s3: currentPivotRecord.s3,
-    }).map(([name, price]) => ({
-      id: `pivot:${currentPivotRecord.effectivePeriodId}:${name}`,
-      source: "PIVOT",
-      family: "GEOMETRY",
-      priceMin: price,
-      priceMax: price,
-      strength: 1,
-      timeframe,
-      label: pivotLevelLabels[name] ?? "Mốc giá trong ngày",
-    }));
-  }, [currentPivotRecord, timeframe]);
+  const ichimokuExternalLevels = useMemo(
+    () => dailyPivotIchimokuExternalLevels(currentPivotRecord),
+    [currentPivotRecord],
+  );
   const ichimokuSnapshot = useMemo(() => {
     const now = Date.now();
     const primaryCutoff = closedKlines(klines, now).at(-1)?.closeTime;

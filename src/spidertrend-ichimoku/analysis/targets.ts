@@ -72,17 +72,29 @@ function clusterLevels(
   return clusters;
 }
 
-function strongestLevelPerSource(levels: readonly ConfluenceLevel[]): ConfluenceLevel[] {
-  const strongest = new Map<ConfluenceLevel["source"], ConfluenceLevel>();
+function strongestLevelByKey(
+  levels: readonly ConfluenceLevel[],
+  keyOf: (level: ConfluenceLevel) => string,
+): ConfluenceLevel[] {
+  const strongest = new Map<string, ConfluenceLevel>();
   for (const level of levels) {
-    const current = strongest.get(level.source);
+    const key = keyOf(level);
+    const current = strongest.get(key);
     if (!current
       || level.strength > current.strength
       || (level.strength === current.strength && level.id.localeCompare(current.id) < 0)) {
-      strongest.set(level.source, level);
+      strongest.set(key, level);
     }
   }
   return [...strongest.values()];
+}
+
+function strongestLevelPerSource(levels: readonly ConfluenceLevel[]): ConfluenceLevel[] {
+  return strongestLevelByKey(levels, (level) => level.source);
+}
+
+function strongestLevelPerFamily(levels: readonly ConfluenceLevel[]): ConfluenceLevel[] {
+  return strongestLevelByKey(strongestLevelPerSource(levels), (level) => level.family);
 }
 
 function scoreCluster(
@@ -92,18 +104,18 @@ function scoreCluster(
   direction: Bias,
 ): Omit<TargetZone, "id" | "rank" | "direction"> {
   const representativePrice = (cluster.min + cluster.max) / 2;
-  // Tenkan/Kijun/Kumo or multiple nearby Pivot levels are correlated evidence
-  // from one engine source. Keep every member for explanation, but only the
-  // strongest member of each source may increase target strength.
-  const independentLevels = strongestLevelPerSource(cluster.levels);
-  const familyCount = new Set(independentLevels.map(level => level.family)).size;
-  const sourceCount = independentLevels.length;
-  const rawStrength = independentLevels.reduce((sum, level) => sum + level.strength, 0);
+  // Multiple levels from one source are correlated, and different sources in
+  // one family (for example Pivot + Trendline + Fib geometry) are still not
+  // independent evidence. Preserve all members for explanation, but let only
+  // the strongest source and strongest family representative affect strength.
+  const familyLevels = strongestLevelPerFamily(cluster.levels);
+  const familyCount = familyLevels.length;
+  const rawStrength = familyLevels.reduce((sum, level) => sum + level.strength, 0);
   const distanceAtr = atr > 0 ? Math.abs(representativePrice - currentPrice) / atr : 0;
-  const diversityBonus = familyCount * 6 + sourceCount * 3;
+  const diversityBonus = familyCount * 6;
 
   const attractionScore = clamp(rawStrength + diversityBonus + Math.max(0, 15 - distanceAtr * 3), 0, 100);
-  const resistanceScore = clamp(rawStrength * 0.8 + independentLevels.length * 5 + diversityBonus, 0, 100);
+  const resistanceScore = clamp(rawStrength * 0.8 + familyCount * 5 + diversityBonus, 0, 100);
   const reachabilityScore = clamp(100 - distanceAtr * 12 - resistanceScore * 0.25 + attractionScore * 0.25, 0, 100);
   const breakScore = clamp(75 - resistanceScore * 0.55 + Math.max(0, 15 - distanceAtr * 2), 0, 100);
 
@@ -135,9 +147,7 @@ function clusterClass(
   config: TargetConfig,
 ): "DROP" | "CHECKPOINT" | "TARGET" {
   const percent = Math.abs(scored.distancePercentMid);
-  const independentLevels = strongestLevelPerSource(scored.confluences);
-  const familyCount = new Set(independentLevels.map(level => level.family)).size;
-  const sourceCount = independentLevels.length;
+  const familyCount = strongestLevelPerFamily(scored.confluences).length;
 
   const distanceQualified =
     percent >= config.minimumTargetPercent ||
@@ -154,7 +164,7 @@ function clusterClass(
   const meaningfulCheckpoint =
     percent >= config.minimumCheckpointPercent ||
     scored.distanceAtr >= config.minimumCheckpointAtr ||
-    sourceCount >= 2;
+    familyCount >= 2;
 
   return meaningfulCheckpoint ? "CHECKPOINT" : "DROP";
 }
