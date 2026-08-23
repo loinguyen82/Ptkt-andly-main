@@ -93,17 +93,17 @@ export function evaluateStrategyScript(script: StrategyScript, facts: StrategyFa
   if (issues.length > 0) throw new Error(`Invalid strategy script: ${issues.join(", ")}`);
 
   const normalized = normalizedScript(script);
+  const minCoverage = normalized.minCoverage ?? 0.6;
   const base = evaluateChecklist(normalized.conditions, facts, {
     minScore: normalized.minScore ?? (normalized.mode === "ALL" ? 1 : normalized.mode === "ANY" ? 0 : 0.7),
-    minCoverage: normalized.minCoverage ?? 0.6,
+    minCoverage,
   });
-  const knownItems = base.items.filter((item) => item.state !== "UNKNOWN");
-  const passedItems = knownItems.filter((item) => item.state === "PASS");
+  const passedItems = base.items.filter((item) => item.state === "PASS");
   const requiredReady = base.blockingFailures.length === 0;
-  const coverageReady = base.coverage >= (normalized.minCoverage ?? 0.6);
+  const coverageReady = base.coverage >= minCoverage;
 
   const ready = normalized.mode === "ALL"
-    ? requiredReady && coverageReady && knownItems.length > 0 && passedItems.length === knownItems.length
+    ? base.items.length > 0 && base.items.every((item) => item.state === "PASS")
     : normalized.mode === "ANY"
       ? requiredReady && coverageReady && passedItems.length > 0
       : base.ready;
