@@ -1,18 +1,16 @@
-import { lazy, Suspense } from "react";
-import IchimokuAnalysisPanel from "@/components/IchimokuAnalysisPanel";
+import { lazy, Suspense, type ReactNode } from "react";
 import type { FuturesDemoTabProps } from "@/components/FuturesDemoTab";
 import type { SettingsTabProps } from "@/components/SettingsTab";
-import {
-  MarketTab,
-  ScannerTab,
-  type MarketTabProps,
-  type ScannerTabProps,
-} from "@/features/dashboardTabs";
-import MarketNewsTab, { type MarketNewsTabProps } from "@/features/market-news/MarketNewsTab";
+import type { MarketTabProps, ScannerTabProps } from "@/features/dashboardTabs";
+import type { MarketNewsTabProps } from "@/features/market-news/MarketNewsTab";
 import type { IchimokuAnalysisSnapshot } from "@/spidertrend-ichimoku/types";
 
+const IchimokuAnalysisPanel = lazy(() => import("@/components/IchimokuAnalysisPanel"));
 const FuturesDemoTab = lazy(() => import("@/components/FuturesDemoTab"));
 const SettingsTab = lazy(() => import("@/components/SettingsTab"));
+const MarketNewsTab = lazy(() => import("@/features/market-news/MarketNewsTab"));
+const MarketTab = lazy(() => import("@/features/dashboardTabs").then((module) => ({ default: module.MarketTab })));
+const ScannerTab = lazy(() => import("@/features/dashboardTabs").then((module) => ({ default: module.ScannerTab })));
 
 export type DashboardToolTabId = "market" | "news" | "scanner" | "futures" | "settings";
 
@@ -33,14 +31,14 @@ export function ToolPanelFallback() {
   return <div role="status" className="flex min-h-48 items-center justify-center px-4 text-xs text-[#848e9c]">Đang mở công cụ…</div>;
 }
 
-export default function DashboardToolContent({
-  activeTab,
-  market,
-  scanner,
-  news,
-  futures,
-  settings,
-}: DashboardToolContentProps) {
+function renderTool(
+  activeTab: DashboardToolTabId,
+  market: DashboardMarketToolProps,
+  scanner: ScannerTabProps,
+  news: MarketNewsTabProps,
+  futures: FuturesDemoTabProps,
+  settings: SettingsTabProps,
+): ReactNode {
   switch (activeTab) {
     case "market": {
       const { ichimokuSnapshot, ...marketProps } = market;
@@ -51,7 +49,11 @@ export default function DashboardToolContent({
               Xu hướng nhiều lớp
               <span aria-hidden="true" className="text-base text-[#5e6673] transition-transform group-open:rotate-45">+</span>
             </summary>
-            <div className="border-t border-[#2b3139]"><IchimokuAnalysisPanel snapshot={ichimokuSnapshot} /></div>
+            <div className="border-t border-[#2b3139]">
+              <Suspense fallback={<ToolPanelFallback />}>
+                <IchimokuAnalysisPanel snapshot={ichimokuSnapshot} />
+              </Suspense>
+            </div>
           </details>
         </MarketTab>
       );
@@ -61,16 +63,23 @@ export default function DashboardToolContent({
     case "news":
       return <MarketNewsTab {...news} />;
     case "futures":
-      return (
-        <Suspense fallback={<ToolPanelFallback />}>
-          <FuturesDemoTab {...futures} />
-        </Suspense>
-      );
+      return <FuturesDemoTab {...futures} />;
     case "settings":
-      return (
-        <Suspense fallback={<ToolPanelFallback />}>
-          <SettingsTab {...settings} />
-        </Suspense>
-      );
+      return <SettingsTab {...settings} />;
   }
+}
+
+export default function DashboardToolContent({
+  activeTab,
+  market,
+  scanner,
+  news,
+  futures,
+  settings,
+}: DashboardToolContentProps) {
+  return (
+    <Suspense fallback={<ToolPanelFallback />}>
+      {renderTool(activeTab, market, scanner, news, futures, settings)}
+    </Suspense>
+  );
 }
