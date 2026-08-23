@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { IchimokuAnalysisSnapshot } from "@/spidertrend-ichimoku/types";
-import { evaluateChecklist, type FactValue, type StrategyCondition } from "./ruleEngine";
+import type { FactValue } from "./ruleEngine";
+import { evaluateStrategyScript, type StrategyScript } from "./strategyScript";
 
 interface SmartChecklistPanelProps {
   rsi: number | null;
@@ -12,73 +13,84 @@ interface SmartChecklistPanelProps {
   ichimokuSnapshot: IchimokuAnalysisSnapshot | null;
 }
 
-const CORE_CHECKLIST: StrategyCondition[] = [
-  {
-    id: "market-data",
-    label: "Dữ liệu động lượng đã đủ",
-    fact: "marketDataReady",
-    operator: "EQ",
-    value: true,
-    required: true,
-    weight: 2,
-    detail: "RSI và động lượng phải có dữ liệu trước khi đánh giá setup.",
-  },
-  {
-    id: "engine-data",
-    label: "Engine có dữ liệu sạch",
-    fact: "engineDataReady",
-    operator: "EQ",
-    value: true,
-    required: true,
-    weight: 2,
-    detail: "Chỉ dùng snapshot đã đủ dữ liệu Ichimoku và cấu trúc.",
-  },
-  {
-    id: "confidence",
-    label: "Tín hiệu đủ rõ",
-    fact: "confidence",
-    operator: "GTE",
-    value: 55,
-    weight: 2,
-    detail: "Ngưỡng này đo độ rõ của engine, không phải xác suất thắng.",
-  },
-  {
-    id: "mtf",
-    label: "Có xác nhận nhiều khung",
-    fact: "mtfCoverage",
-    operator: "GTE",
-    value: 1,
-    weight: 1.5,
-    detail: "Có ít nhất một khung phụ hợp lệ để tránh nhìn một khung duy nhất.",
-  },
-  {
-    id: "active-rules",
-    label: "Có điều kiện kỹ thuật đang hoạt động",
-    fact: "activeRules",
-    operator: "GTE",
-    value: 1,
-    weight: 1.5,
-    detail: "Ít nhất một rule đã kích hoạt hoặc đang active trên nến đóng.",
-  },
-  {
-    id: "volume",
-    label: "Thanh khoản không quá yếu",
-    fact: "volumeRatio",
-    operator: "GTE",
-    value: 0.6,
-    weight: 1,
-    detail: "Khối lượng gần nhất tối thiểu khoảng 60% mức trung bình khi dữ liệu có sẵn.",
-  },
-  {
-    id: "funding",
-    label: "Funding chưa quá cực đoan",
-    fact: "fundingAbs",
-    operator: "LTE",
-    value: 0.002,
-    weight: 1,
-    detail: "Funding tuyệt đối dưới 0,20% giúp tránh trạng thái đòn bẩy quá lệch.",
-  },
-];
+const CORE_CHECKLIST_SCRIPT: StrategyScript = {
+  version: 1,
+  id: "core-setup-quality",
+  name: "Core setup quality",
+  description: "Đánh giá độ sạch và độ rõ của setup trên dữ liệu nến đã đóng.",
+  mode: "WEIGHTED",
+  entrySide: "BOTH",
+  timeframePolicy: "MULTI_TIMEFRAME",
+  minScore: 0.72,
+  minCoverage: 0.65,
+  conditions: [
+    {
+      id: "market-data",
+      label: "Dữ liệu động lượng đã đủ",
+      fact: "marketDataReady",
+      operator: "EQ",
+      value: true,
+      required: true,
+      weight: 2,
+      detail: "RSI và động lượng phải có dữ liệu trước khi đánh giá setup.",
+    },
+    {
+      id: "engine-data",
+      label: "Engine có dữ liệu sạch",
+      fact: "engineDataReady",
+      operator: "EQ",
+      value: true,
+      required: true,
+      weight: 2,
+      detail: "Chỉ dùng snapshot đã đủ dữ liệu Ichimoku và cấu trúc.",
+    },
+    {
+      id: "confidence",
+      label: "Tín hiệu đủ rõ",
+      fact: "confidence",
+      operator: "GTE",
+      value: 55,
+      weight: 2,
+      detail: "Ngưỡng này đo độ rõ của engine, không phải xác suất thắng.",
+    },
+    {
+      id: "mtf",
+      label: "Có xác nhận nhiều khung",
+      fact: "mtfCoverage",
+      operator: "GTE",
+      value: 1,
+      weight: 1.5,
+      detail: "Có ít nhất một khung phụ hợp lệ để tránh nhìn một khung duy nhất.",
+    },
+    {
+      id: "active-rules",
+      label: "Có điều kiện kỹ thuật đang hoạt động",
+      fact: "activeRules",
+      operator: "GTE",
+      value: 1,
+      weight: 1.5,
+      detail: "Ít nhất một rule đã kích hoạt hoặc đang active trên nến đóng.",
+    },
+    {
+      id: "volume",
+      label: "Thanh khoản không quá yếu",
+      fact: "volumeRatio",
+      operator: "GTE",
+      value: 0.6,
+      weight: 1,
+      detail: "Khối lượng gần nhất tối thiểu khoảng 60% mức trung bình khi dữ liệu có sẵn.",
+    },
+    {
+      id: "funding",
+      label: "Funding chưa quá cực đoan",
+      fact: "fundingAbs",
+      operator: "LTE",
+      value: 0.002,
+      weight: 1,
+      detail: "Funding tuyệt đối dưới 0,20% giúp tránh trạng thái đòn bẩy quá lệch.",
+    },
+  ],
+};
 
 function formatActual(value: FactValue, fact: string) {
   if (value === undefined || value === null) return "Chưa có dữ liệu";
@@ -133,7 +145,7 @@ export default function SmartChecklistPanel({
       openInterestKnown: openInterest ? Number.isFinite(openInterest.openInterest) : undefined,
     };
 
-    return evaluateChecklist(CORE_CHECKLIST, facts, { minScore: 0.72, minCoverage: 0.65 });
+    return evaluateStrategyScript(CORE_CHECKLIST_SCRIPT, facts);
   }, [averageVolume, ichimokuSnapshot, macd, openInterest, premium, recentVolume, rsi]);
 
   const direction = directionLabel(ichimokuSnapshot);
