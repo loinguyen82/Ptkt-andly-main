@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fibConfluenceEngine } from "./engine";
+import { fibConfluenceEngine, strictFibConfluenceSources } from "./engine";
 import { scoreFibConfluence } from "./scoring";
 import type { FibConfluenceConfig, FibConfluenceSource } from "./types";
 import type { AutoFibSnapshot } from "@/auto-fib";
@@ -42,10 +42,45 @@ describe("Fib confluence", () => {
     expect(result.evidence[0].source).toBe("ichimoku");
   });
 
-  it("changes evaluation identity when evidence changes", () => {
+  it("counts only the strongest level from one evidence family", () => {
+    const result = scoreFibConfluence(100, [
+      { source: "ichimoku", price: 100, strength: 1, referenceId: "kijun" },
+      { source: "ichimoku", price: 99.5, strength: 1, referenceId: "tenkan" },
+    ], config, 0.5);
+
+    expect(result.score).toBeCloseTo(1.2);
+    expect(result.evidence).toHaveLength(1);
+    expect(result.evidence[0].referenceId).toBe("kijun");
+  });
+
+  it("changes evaluation identity when qualifying evidence changes", () => {
     const first = fibConfluenceEngine.evaluate(snapshot, [{ source: "pivot", price: 100, strength: 1 }], config, 0.5);
     const second = fibConfluenceEngine.evaluate(snapshot, [{ source: "pivot", price: 100.5, strength: 1 }], config, 0.5);
     expect(second.evaluationId).not.toBe(first.evaluationId);
+  });
+
+  it("does not let disallowed downstream families qualify a Fib level", () => {
+    const evaluation = fibConfluenceEngine.evaluate(snapshot, [
+      { source: "trendline", price: 100, strength: 10 },
+      { source: "market-target", price: 100, strength: 10 },
+    ], config, 0.5);
+
+    expect(evaluation.visibleRatios).toEqual([]);
+    expect(evaluation.resultByRatio["0.5"].evidence).toEqual([]);
+  });
+
+  it("accepts only different-timeframe Fib reinforcement", () => {
+    const filtered = strictFibConfluenceSources(snapshot, [
+      { source: "other-timeframe-fib", timeframe: "1H", price: 100, strength: 1 },
+      { source: "other-timeframe-fib", timeframe: "4H", price: 100, strength: 1 },
+      { source: "ichimoku", timeframe: "4H", price: 100, strength: 1 },
+      { source: "ichimoku", timeframe: "1H", price: 100, strength: 1 },
+    ]);
+
+    expect(filtered).toEqual([
+      { source: "other-timeframe-fib", timeframe: "4H", price: 100, strength: 1 },
+      { source: "ichimoku", timeframe: "1H", price: 100, strength: 1 },
+    ]);
   });
 
   it("rejects invalid tolerance inputs", () => {
