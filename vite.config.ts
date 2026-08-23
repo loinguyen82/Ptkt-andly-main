@@ -38,6 +38,17 @@ export default defineConfig({
   plugins: [react(), sidekickDevApi()],
   test: {
     exclude: ["e2e/**", "node_modules/**", "dist/**"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text"],
+      reportOnFailure: true,
+      include: [
+        "src/api/binanceFutures.ts",
+        "src/features/market/useMarketData.ts",
+        "src/features/market/useMarketDataSeries.ts",
+        "src/features/market/useMtfMarketData.ts",
+      ],
+    },
   },
   resolve: {
     alias: {
