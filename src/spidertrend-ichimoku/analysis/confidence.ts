@@ -62,6 +62,20 @@ function uniqueEvidence(items: Evidence[]): Evidence[] {
   });
 }
 
+function strongestEvidenceByRedundancyGroup(items: readonly Evidence[]): Map<string, string> {
+  const strongest = new Map<string, Evidence>();
+  for (const item of items) {
+    if (!item.redundancyGroup) continue;
+    const current = strongest.get(item.redundancyGroup);
+    if (!current
+      || item.score > current.score
+      || (item.score === current.score && item.id.localeCompare(current.id) < 0)) {
+      strongest.set(item.redundancyGroup, item);
+    }
+  }
+  return new Map([...strongest].map(([group, item]) => [group, item.id]));
+}
+
 const FAMILY_LABELS: Record<EvidenceFamily, string> = {
   ICHIMOKU: "Tín hiệu Ichimoku",
   STRUCTURE: "Cấu trúc giá",
@@ -81,8 +95,8 @@ export function scoreConfidence(args: {
   config?: ConfidenceConfig;
 }): ConfidenceResult {
   const config = args.config ?? DEFAULT_CONFIDENCE_CONFIG;
-  const all = [...collectEvidence(args.rules), ...(args.externalEvidence ?? [])];
-  const explicitContradictions = collectExplicitContradictions(args.rules);
+  const all = uniqueEvidence([...collectEvidence(args.rules), ...(args.externalEvidence ?? [])]);
+  const explicitContradictions = uniqueEvidence(collectExplicitContradictions(args.rules));
   const explicitContradictionIds = new Set(explicitContradictions.map(item => item.id));
 
   // Neutral evidence describes uncertainty/transition (for example price inside
@@ -99,14 +113,13 @@ export function scoreConfidence(args: {
 
   const familyScores: Partial<Record<EvidenceFamily, number>> = {};
   const familyReasons = new Map<EvidenceFamily, string[]>();
-  const seenRedundancy = new Set<string>();
+  const strongestByGroup = strongestEvidenceByRedundancyGroup(positive);
 
   for (const item of positive) {
-    let score = item.score;
-    if (item.redundancyGroup) {
-      if (seenRedundancy.has(item.redundancyGroup)) score *= config.redundancyMultiplier;
-      seenRedundancy.add(item.redundancyGroup);
-    }
+    const isRedundant = item.redundancyGroup
+      ? strongestByGroup.get(item.redundancyGroup) !== item.id
+      : false;
+    const score = isRedundant ? item.score * config.redundancyMultiplier : item.score;
     const current = familyScores[item.family] ?? 0;
     familyScores[item.family] = Math.min(config.familyCaps[item.family], current + score);
     const reasons = familyReasons.get(item.family) ?? [];
