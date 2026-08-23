@@ -116,16 +116,17 @@ export default function SmartChecklistPanel({
     const volumeRatio = recentVolume !== undefined && averageVolume !== undefined && averageVolume > 0
       ? recentVolume / averageVolume
       : undefined;
-    const activeRules = ichimokuSnapshot?.activeRules.filter(
+    const activeRules = ichimokuSnapshot?.activeRules?.filter(
       (rule) => !rule.provisional && (rule.state === "TRIGGERED" || rule.state === "ACTIVE"),
     ).length;
+    const dataQuality = ichimokuSnapshot?.dataQuality;
     const facts = {
       marketDataReady: rsi !== null && macd !== null,
-      engineDataReady: ichimokuSnapshot
-        ? ichimokuSnapshot.dataQuality.ichimokuReady && ichimokuSnapshot.dataQuality.structureReady
+      engineDataReady: dataQuality
+        ? dataQuality.ichimokuReady && dataQuality.structureReady
         : undefined,
       confidence: ichimokuSnapshot?.confidenceScore,
-      mtfCoverage: ichimokuSnapshot?.timeframeContext.length,
+      mtfCoverage: ichimokuSnapshot?.timeframeContext?.length,
       activeRules,
       volumeRatio,
       fundingAbs: premium ? Math.abs(premium.lastFundingRate) : undefined,
