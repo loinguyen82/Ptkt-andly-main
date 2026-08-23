@@ -47,6 +47,10 @@ function isComparableNumber(value: FactValue): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function isComparableScalar(value: FactValue): value is number | string | boolean {
+  return typeof value === "number" || typeof value === "string" || typeof value === "boolean";
+}
+
 function compare(condition: StrategyCondition, actual: FactValue): RuleState {
   if (actual === undefined || actual === null) return "UNKNOWN";
 
@@ -76,7 +80,9 @@ function compare(condition: StrategyCondition, actual: FactValue): RuleState {
     case "NEQ":
       return condition.value === undefined ? "UNKNOWN" : actual !== condition.value ? "PASS" : "FAIL";
     case "IN":
-      return condition.values?.length ? condition.values.includes(actual as never) ? "PASS" : "FAIL" : "UNKNOWN";
+      return condition.values?.length && isComparableScalar(actual)
+        ? condition.values.includes(actual) ? "PASS" : "FAIL"
+        : "UNKNOWN";
   }
 }
 
