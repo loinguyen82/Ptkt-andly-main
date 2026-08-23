@@ -9,17 +9,24 @@ export function PortfolioRuntimeProvider({ children }: { children: ReactNode }) 
   // may still attempt to forward the confirmed-close analysis price, so the
   // command boundary rejects that stale mark once a live ticker exists.
   const controller = useDemoFutures("", Number.NaN);
+  const {
+    applyMarketTick,
+    placeOrder,
+    cancelOrder,
+    closePosition,
+    resetAccount,
+  } = controller;
   const commands = useMemo(() => ({
     applyMarketTick: (apiSymbol: string, markPrice: number) => {
       if (shouldForwardPortfolioMarketTick(apiSymbol, markPrice)) {
-        controller.applyMarketTick(apiSymbol, markPrice);
+        applyMarketTick(apiSymbol, markPrice);
       }
     },
-    placeOrder: controller.placeOrder,
-    cancelOrder: controller.cancelOrder,
-    closePosition: controller.closePosition,
-    resetAccount: controller.resetAccount,
-  }), [controller.applyMarketTick, controller.cancelOrder, controller.closePosition, controller.placeOrder, controller.resetAccount]);
+    placeOrder,
+    cancelOrder,
+    closePosition,
+    resetAccount,
+  }), [applyMarketTick, cancelOrder, closePosition, placeOrder, resetAccount]);
   return (
     <PortfolioRuntimeCommandsContext.Provider value={commands}>
       <PortfolioRuntimeContext.Provider value={controller}>
