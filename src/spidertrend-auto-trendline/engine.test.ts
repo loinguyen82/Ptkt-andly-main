@@ -149,24 +149,59 @@ describe("Spidertrend auto trendline engine contracts", () => {
 });
 
 describe("trendline trade signal crossings", () => {
-  it("emits a breakout only when the close crosses from the respected side", () => {
-    const candles: Candle[] = [
+  it("emits a breakout only after the next closed candle confirms the first crossing close", () => {
+    const confirmed: Candle[] = [
+      { time: 0, open: 9, high: 9.5, low: 8.5, close: 9, closed: true },
+      { time: 1, open: 9, high: 12, low: 8.5, close: 11, closed: true },
+      { time: 2, open: 11, high: 13, low: 10.5, close: 12, closed: true },
+    ];
+    const lines = [horizontalLine("source", "UPPER", 10), horizontalLine("target", "UPPER", 20)];
+    const signals = generateTradeSignals({ symbol: "BTCUSDT", timeframe: "1H", candles: confirmed, lines, tickSize: 0.1 });
+    expect(signals.map((signal) => signal.type)).toContain("LONG_BREAKOUT");
+
+    const firstCrossOnly: Candle[] = [
       { time: 0, open: 9, high: 9.5, low: 8.5, close: 9, closed: true },
       { time: 1, open: 9, high: 10, low: 8.5, close: 9, closed: true },
       { time: 2, open: 9, high: 12, low: 8, close: 11, closed: true },
     ];
-    const signals = generateTradeSignals({ symbol: "BTCUSDT", timeframe: "1H", candles, lines: [horizontalLine("source", "UPPER", 10), horizontalLine("target", "UPPER", 20)], tickSize: 0.1 });
-    expect(signals.map((signal) => signal.type)).toContain("LONG_BREAKOUT");
+    expect(generateTradeSignals({ symbol: "BTCUSDT", timeframe: "1H", candles: firstCrossOnly, lines, tickSize: 0.1 }).map((signal) => signal.type)).not.toContain("LONG_BREAKOUT");
+  });
 
-    const alreadyBeyond = candles.map((bar, index) => index === 1 ? { ...bar, close: 10.5, high: 11 } : bar);
-    expect(generateTradeSignals({ symbol: "BTCUSDT", timeframe: "1H", candles: alreadyBeyond, lines: [horizontalLine("source", "UPPER", 10), horizontalLine("target", "UPPER", 20)], tickSize: 0.1 }).map((signal) => signal.type)).not.toContain("LONG_BREAKOUT");
+  it("rejects a one-candle false breakout reclaim and equality on confirmation", () => {
+    const lines = [horizontalLine("source", "UPPER", 10), horizontalLine("target", "UPPER", 20)];
+    const reclaimed: Candle[] = [
+      { time: 0, open: 9, high: 9.5, low: 8.5, close: 9, closed: true },
+      { time: 1, open: 9, high: 12, low: 8.5, close: 11, closed: true },
+      { time: 2, open: 11, high: 11.2, low: 8.8, close: 9.5, closed: true },
+    ];
+    const equalConfirmation = reclaimed.map((bar, index) => index === 2 ? { ...bar, close: 10, high: 11.2 } : bar);
+
+    expect(generateTradeSignals({ symbol: "BTCUSDT", timeframe: "1H", candles: reclaimed, lines, tickSize: 0.1 }).map((signal) => signal.type)).not.toContain("LONG_BREAKOUT");
+    expect(generateTradeSignals({ symbol: "BTCUSDT", timeframe: "1H", candles: equalConfirmation, lines, tickSize: 0.1 }).map((signal) => signal.type)).not.toContain("LONG_BREAKOUT");
+  });
+
+  it("applies the same two-close confirmation policy to bearish breakdowns", () => {
+    const candles: Candle[] = [
+      { time: 0, open: 11, high: 11.5, low: 10.5, close: 11, closed: true },
+      { time: 1, open: 11, high: 11.2, low: 8, close: 9, closed: true },
+      { time: 2, open: 9, high: 9.5, low: 7.5, close: 8, closed: true },
+    ];
+    const signals = generateTradeSignals({
+      symbol: "BTCUSDT",
+      timeframe: "1H",
+      candles,
+      lines: [horizontalLine("source", "LOWER", 10), horizontalLine("target", "LOWER", 0)],
+      tickSize: 0.1,
+    });
+
+    expect(signals.map((signal) => signal.type)).toContain("SHORT_BREAKDOWN");
   });
 
   it("does not use an unconfirmed two-anchor line as a trade target", () => {
     const candles: Candle[] = [
       { time: 0, open: 9, high: 9.5, low: 8.5, close: 9, closed: true },
-      { time: 1, open: 9, high: 10, low: 8.5, close: 9, closed: true },
-      { time: 2, open: 9, high: 12, low: 8, close: 11, closed: true },
+      { time: 1, open: 9, high: 12, low: 8.5, close: 11, closed: true },
+      { time: 2, open: 11, high: 13, low: 10.5, close: 12, closed: true },
     ];
 
     const signals = generateTradeSignals({
