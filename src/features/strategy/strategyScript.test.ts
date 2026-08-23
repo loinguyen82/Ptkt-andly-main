@@ -47,6 +47,8 @@ describe("strategyScript", () => {
     const anyScript: StrategyScript = { ...weightedScript, id: "any", mode: "ANY", minCoverage: 0.5 };
 
     expect(evaluateStrategyScript(allScript, { trend: "BULLISH", volumeRatio: 0.5 }).ready).toBe(false);
+    expect(evaluateStrategyScript(allScript, { trend: "BULLISH" }).ready).toBe(false);
+    expect(evaluateStrategyScript(allScript, { trend: "BULLISH", volumeRatio: 1.2 }).ready).toBe(true);
     expect(evaluateStrategyScript(anyScript, { trend: "BULLISH", volumeRatio: 0.5 }).ready).toBe(true);
     expect(evaluateStrategyScript(anyScript, { volumeRatio: 2 }).ready).toBe(false);
   });
