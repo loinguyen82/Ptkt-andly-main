@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Evidence, RuleResult, TimeframeContextRow } from "../types";
 import { scoreConfidence } from "./confidence";
 
-function evidence(id: string, direction: Evidence["direction"], score: number): Evidence {
+function evidence(id: string, direction: Evidence["direction"], score: number, redundancyGroup?: string): Evidence {
   return {
     id,
     label: id,
@@ -10,6 +10,7 @@ function evidence(id: string, direction: Evidence["direction"], score: number): 
     family: "ICHIMOKU",
     direction,
     score,
+    ...(redundancyGroup ? { redundancyGroup } : {}),
   };
 }
 
@@ -26,6 +27,16 @@ function rule(contradictions: Evidence[] = []): RuleResult {
     contradictions,
     linkedChartObjects: [],
     provisional: false,
+  };
+}
+
+function evidenceRule(ruleId: string, item: Evidence): RuleResult {
+  return {
+    ...rule(),
+    ruleId,
+    direction: item.direction,
+    evidence: [item],
+    contradictions: [],
   };
 }
 
@@ -106,5 +117,33 @@ describe("confidence scoring", () => {
     expect(mixed.familyScores.TIMEFRAME).toBe(6);
     expect(mixed.mtfConflictPenalty).toBe(4);
     expect(mixed.score).toBeLessThan(alignedOnly.score);
+  });
+
+  it("scores redundancy groups deterministically regardless of rule order", () => {
+    const weak = evidence("weak", "BULLISH", 4, "trend-regime");
+    const strong = evidence("strong", "BULLISH", 8, "trend-regime");
+    const weakFirst = scoreConfidence({
+      direction: "BULLISH",
+      rules: [evidenceRule("weak-rule", weak), evidenceRule("strong-rule", strong)],
+    });
+    const strongFirst = scoreConfidence({
+      direction: "BULLISH",
+      rules: [evidenceRule("strong-rule", strong), evidenceRule("weak-rule", weak)],
+    });
+
+    expect(weakFirst.familyScores.ICHIMOKU).toBeCloseTo(9.6);
+    expect(strongFirst.familyScores.ICHIMOKU).toBeCloseTo(9.6);
+    expect(weakFirst.score).toBe(strongFirst.score);
+  });
+
+  it("counts an exact duplicate evidence id only once", () => {
+    const duplicate = evidence("same-evidence", "BULLISH", 7);
+    const result = scoreConfidence({
+      direction: "BULLISH",
+      rules: [evidenceRule("one", duplicate), evidenceRule("two", duplicate)],
+    });
+
+    expect(result.positive).toHaveLength(1);
+    expect(result.familyScores.ICHIMOKU).toBe(7);
   });
 });
