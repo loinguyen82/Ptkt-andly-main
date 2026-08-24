@@ -196,7 +196,7 @@ async function providerFetch(env: MarketNewsEnv, body: string, signal: AbortSign
 }
 
 async function translateArticles(env: MarketNewsEnv, articles: NewsArticle[]): Promise<{ articles: NewsArticle[]; requested: number; completed: number }> {
-  const candidates = articles.filter((article) => !looksVietnamese(`${article.title} ${article.summary}`)).slice(0, 50);
+  const candidates = articles.filter((article) => !looksVietnamese(article.title) || !looksVietnamese(article.summary)).slice(0, 50);
   if (!candidates.length) return { articles, requested: 0, completed: 0 };
   if (!env.VIETAPI_API_KEY?.trim()) return { articles, requested: candidates.length, completed: 0 };
   const controller = new AbortController();
