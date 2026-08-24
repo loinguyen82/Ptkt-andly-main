@@ -6,16 +6,27 @@ import {
   saveSelectedScannerStrategyId,
   SCANNER_STRATEGY_SELECTION_EVENT,
   STRATEGY_SCRIPT_LIBRARY_EVENT,
+  type StrategyScriptLibraryEntry,
 } from "@/features/strategy/strategyScriptLibrary";
+import { SCANNER_STRATEGY_FACTS } from "./scannerStrategy";
+
+const SCANNER_FACTS = new Set<string>(Object.values(SCANNER_STRATEGY_FACTS));
+
+function scannerCompatibleEntries(): StrategyScriptLibraryEntry[] {
+  return loadStrategyScriptLibrary().filter(({ script }) => (
+    script.conditions.length > 0
+    && script.conditions.every((condition) => SCANNER_FACTS.has(condition.fact))
+  ));
+}
 
 export default function ScannerStrategySelector() {
-  const [entries, setEntries] = useState(() => loadStrategyScriptLibrary());
+  const [entries, setEntries] = useState(scannerCompatibleEntries);
   const [selectedId, setSelectedId] = useState(() => loadSelectedScannerStrategyId() ?? "");
   const selected = entries.find(({ script }) => script.id === selectedId);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const onLibraryChange = () => setEntries(loadStrategyScriptLibrary());
+    const onLibraryChange = () => setEntries(scannerCompatibleEntries());
     const onSelectionChange = () => setSelectedId(loadSelectedScannerStrategyId() ?? "");
     window.addEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, onLibraryChange);
     window.addEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onSelectionChange);
@@ -24,6 +35,13 @@ export default function ScannerStrategySelector() {
       window.removeEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onSelectionChange);
     };
   }, []);
+
+  useEffect(() => {
+    if (selectedId && !entries.some(({ script }) => script.id === selectedId)) {
+      saveSelectedScannerStrategyId(undefined);
+      setSelectedId("");
+    }
+  }, [entries, selectedId]);
 
   const onChange = (nextId: string) => {
     const normalized = nextId || undefined;
@@ -36,7 +54,7 @@ export default function ScannerStrategySelector() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h3 id="scanner-strategy-title" className="text-[10px] font-medium uppercase tracking-wide text-[#848e9c]">Strategy Script</h3>
-          <p className="mt-1 text-[10px] text-[#5e6673]">Dùng cùng evaluator deterministic của Scanner; đổi bộ lọc sẽ yêu cầu quét lại.</p>
+          <p className="mt-1 text-[10px] text-[#5e6673]">Scanner chỉ nhận script dùng fact domain scanner.*; script Four-Tab dành cho Backtest được tách riêng.</p>
         </div>
         <label className="flex min-w-56 flex-col gap-1 text-[9px] text-[#848e9c]">
           Bộ lọc đã lưu
