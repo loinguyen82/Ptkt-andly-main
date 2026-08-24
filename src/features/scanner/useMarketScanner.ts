@@ -7,6 +7,7 @@ import {
   loadStrategyScriptLibrary,
   resolveSelectedScannerStrategy,
   SCANNER_STRATEGY_SELECTION_EVENT,
+  STRATEGY_SCRIPT_LIBRARY_EVENT,
 } from "@/features/strategy/strategyScriptLibrary";
 import {
   DEFAULT_SCANNER_TIMEFRAMES,
@@ -40,9 +41,13 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
   useEffect(() => () => abortRef.current?.abort(), []);
   useEffect(() => {
     if (strategyScript || typeof window === "undefined") return;
-    const onSelectionChange = () => setPersistedStrategy(loadPersistedScannerStrategy());
-    window.addEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onSelectionChange);
-    return () => window.removeEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onSelectionChange);
+    const onStrategyLibraryChange = () => setPersistedStrategy(loadPersistedScannerStrategy());
+    window.addEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onStrategyLibraryChange);
+    window.addEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, onStrategyLibraryChange);
+    return () => {
+      window.removeEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onStrategyLibraryChange);
+      window.removeEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, onStrategyLibraryChange);
+    };
   }, [strategyScript]);
   useEffect(() => {
     abortRef.current?.abort();

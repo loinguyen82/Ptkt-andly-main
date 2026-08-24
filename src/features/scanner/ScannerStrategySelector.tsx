@@ -1,14 +1,29 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import StrategyScriptManager from "@/features/strategy/StrategyScriptManager";
 import {
   loadSelectedScannerStrategyId,
   loadStrategyScriptLibrary,
   saveSelectedScannerStrategyId,
+  SCANNER_STRATEGY_SELECTION_EVENT,
+  STRATEGY_SCRIPT_LIBRARY_EVENT,
 } from "@/features/strategy/strategyScriptLibrary";
 
 export default function ScannerStrategySelector() {
-  const entries = useMemo(() => loadStrategyScriptLibrary(), []);
+  const [entries, setEntries] = useState(() => loadStrategyScriptLibrary());
   const [selectedId, setSelectedId] = useState(() => loadSelectedScannerStrategyId() ?? "");
   const selected = entries.find(({ script }) => script.id === selectedId);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onLibraryChange = () => setEntries(loadStrategyScriptLibrary());
+    const onSelectionChange = () => setSelectedId(loadSelectedScannerStrategyId() ?? "");
+    window.addEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, onLibraryChange);
+    window.addEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onSelectionChange);
+    return () => {
+      window.removeEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, onLibraryChange);
+      window.removeEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onSelectionChange);
+    };
+  }, []);
 
   const onChange = (nextId: string) => {
     const normalized = nextId || undefined;
@@ -45,6 +60,7 @@ export default function ScannerStrategySelector() {
           <span> · {selected.script.conditions.length} điều kiện · {selected.script.entrySide}</span>
         </div>
       )}
+      <StrategyScriptManager />
     </section>
   );
 }
