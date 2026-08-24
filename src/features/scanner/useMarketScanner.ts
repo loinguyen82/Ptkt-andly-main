@@ -35,6 +35,7 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
   const cacheRef = useRef(new MarketScannerCache());
   const activeStrategy = strategyScript ?? persistedStrategy;
   const strategyKey = activeStrategy ? strategyScriptHash(activeStrategy) : "none";
+  const strategyName = activeStrategy?.name;
 
   useEffect(() => () => abortRef.current?.abort(), []);
   useEffect(() => {
@@ -50,8 +51,8 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
     setProgress(0);
     setRunning(false);
     setError(undefined);
-    setNotice(activeStrategy ? `Đã chọn bộ lọc “${activeStrategy.name}”. Quét lại để áp dụng.` : undefined);
-  }, [strategyKey]);
+    setNotice(strategyName ? `Đã chọn bộ lọc “${strategyName}”. Quét lại để áp dụng.` : undefined);
+  }, [strategyKey, strategyName]);
 
   const cancel = () => {
     if (!abortRef.current) return;
