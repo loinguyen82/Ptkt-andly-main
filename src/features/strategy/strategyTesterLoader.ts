@@ -109,14 +109,15 @@ function assertUsableContract(contract: BinanceFuturesContract): void {
 
 function uniqueTimeframes(primary: Timeframe): Timeframe[] {
   const mtf = resolveMtfTimeframes(primary);
-  return [...new Set<Timeframe>([mtf.lower, primary, mtf.higher])];
+  const required = [mtf.lower, primary, mtf.higher];
+  if (primary !== "1D" && !required.includes("1D")) required.push("1D");
+  return [...new Set<Timeframe>(required)];
 }
 
 /**
  * Loads one bounded calendar window for the primary/lower/higher protected
- * analysis series. The test window contains exactly the requested number of
- * primary candles, while an earlier warmup window is retained so the existing
- * Four-Tab engines can calculate indicators without leaking future bars.
+ * analysis series. The daily series is fetched independently when needed so
+ * short timeframes do not accidentally request months of 1-minute candles.
  */
 export async function loadHistoricalStrategyData(
   request: StrategyTesterDataRequest,
@@ -137,6 +138,10 @@ export async function loadHistoricalStrategyData(
     warmupBars * TIMEFRAME_DURATION_MS[mtf.higher],
   );
   const fetchedStartTime = Math.max(0, startCutoff - warmupSpan);
+  const dailyStartTime = Math.max(
+    0,
+    Math.min(fetchedStartTime, startCutoff - warmupBars * TIMEFRAME_DURATION_MS["1D"]),
+  );
   const timeframes = uniqueTimeframes(request.timeframe);
   const seriesByTimeframe: Record<string, readonly Candle[]> = {};
   let completedSeries = 0;
@@ -151,10 +156,11 @@ export async function loadHistoricalStrategyData(
   });
 
   await Promise.all(timeframes.map(async (timeframe) => {
+    const seriesStartTime = timeframe === "1D" ? dailyStartTime : fetchedStartTime;
     const klines = await fetchHistoricalFuturesKlines({
       apiSymbol: request.contract.apiSymbol,
       interval: binanceIntervalByTimeframe[timeframe],
-      startTime: fetchedStartTime,
+      startTime: seriesStartTime,
       endTime: endCutoff,
       limit: 1_500,
       signal: request.signal,
