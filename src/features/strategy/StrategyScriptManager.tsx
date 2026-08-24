@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { SCANNER_STRATEGY_FACTS } from "@/features/scanner/scannerStrategy";
 import type { StrategyScript } from "./strategyScript";
 import {
@@ -56,17 +56,16 @@ function newScannerScript(): StrategyScript {
 }
 
 export default function StrategyScriptManager() {
-  const [revision, setRevision] = useState(0);
+  const [entries, setEntries] = useState(() => loadStrategyScriptLibrary());
   const [expanded, setExpanded] = useState(false);
   const [editorMode, setEditorMode] = useState<EditorMode>();
   const [previousId, setPreviousId] = useState<string>();
   const [raw, setRaw] = useState("");
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
-  const entries = useMemo(() => loadStrategyScriptLibrary(), [revision]);
   const savedCount = entries.filter((entry) => entry.source === "SAVED").length;
 
-  const refresh = () => setRevision((value) => value + 1);
+  const refresh = () => setEntries(loadStrategyScriptLibrary());
   const openEditor = (mode: EditorMode, script?: StrategyScript) => {
     setExpanded(true);
     setEditorMode(mode);
