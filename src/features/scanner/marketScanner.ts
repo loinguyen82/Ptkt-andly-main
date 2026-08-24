@@ -6,6 +6,15 @@ import {
 import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
 import { autoTrendlineCandle, type Trendline } from "@/spidertrend-auto-trendline";
 import { analyzeTrendlineRuntime } from "@/features/analysis/trendlineRuntime";
+import {
+  evaluateScannerStrategy,
+  type ScannerStrategyProvenance,
+} from "./scannerStrategy";
+import {
+  validateStrategyScript,
+  type StrategyScript,
+  type StrategyScriptEvaluation,
+} from "@/features/strategy/strategyScript";
 
 export interface ScannerResult {
   symbol: string;
@@ -16,6 +25,8 @@ export interface ScannerResult {
   distancePercent: number;
   touches: number;
   confirmedReactions: number;
+  provenance?: ScannerStrategyProvenance;
+  strategyEvaluation?: StrategyScriptEvaluation;
 }
 
 export interface MarketScanJob {
@@ -29,6 +40,7 @@ export interface MarketScanSummary {
   failedJobs: number;
   totalJobs: number;
   skippedJobs: number;
+  strategyRejectedJobs: number;
 }
 
 interface CacheEntry {
@@ -75,6 +87,7 @@ export interface RunMarketScanOptions {
   now?: () => number;
   onProgress?: (progress: number, completed: number, total: number) => void;
   runJob?: ScanJobRunner;
+  strategyScript?: StrategyScript;
 }
 
 export const MARKET_SCANNER_MAX_CONTRACTS = 20;
@@ -199,8 +212,8 @@ export function createDefaultScanJobRunner(): ScanJobRunner {
       tickSize: contract.tickSize,
       drawingInput: "WICK",
     } });
-    const lastPrice = candles.at(-1)!.close;
-    const candidate = selectScannerReactionCandidate(output.mostRelevantLines, lastPrice, candles.length - 1, timeframe);
+    const lastCandle = candles.at(-1)!;
+    const candidate = selectScannerReactionCandidate(output.mostRelevantLines, lastCandle.close, candles.length - 1, timeframe);
     if (!candidate) return null;
 
     return {
@@ -212,11 +225,22 @@ export function createDefaultScanJobRunner(): ScanJobRunner {
       distancePercent: candidate.distance * 100,
       touches: candidate.line.features.hits,
       confirmedReactions: candidate.confirmedReactions,
+      provenance: {
+        candleCutoff: lastCandle.closeTime,
+        snapshotIds: [output.snapshotId],
+      },
     };
   };
 }
 
 export async function runMarketScan(options: RunMarketScanOptions): Promise<MarketScanSummary> {
+  if (options.strategyScript) {
+    const scriptIssues = validateStrategyScript(options.strategyScript);
+    if (scriptIssues.length > 0) {
+      throw new Error(`Invalid scanner strategy script: ${scriptIssues.join(", ")}`);
+    }
+  }
+
   const scanTimeframes = options.scanTimeframes ?? DEFAULT_SCANNER_TIMEFRAMES;
   const contractLimit = boundedInteger(options.maxContracts, MARKET_SCANNER_MAX_CONTRACTS, MARKET_SCANNER_MAX_CONTRACTS);
   const jobLimit = boundedInteger(options.maxJobs, MARKET_SCANNER_MAX_JOBS, MARKET_SCANNER_MAX_JOBS);
@@ -227,7 +251,16 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   const skippedJobs = candidateJobs.length - jobs.length;
   const totalJobs = jobs.length;
   if (options.signal.aborted) throw abortError();
-  if (totalJobs === 0) return { results: [], completedJobs: 0, failedJobs: 0, totalJobs: 0, skippedJobs };
+  if (totalJobs === 0) {
+    return {
+      results: [],
+      completedJobs: 0,
+      failedJobs: 0,
+      totalJobs: 0,
+      skippedJobs,
+      strategyRejectedJobs: 0,
+    };
+  }
 
   const concurrency = Math.min(totalJobs, Math.max(1, boundedInteger(options.concurrency, 3, MARKET_SCANNER_MAX_CONCURRENCY)));
   const resultLimit = Math.max(1, Math.trunc(options.resultLimit ?? 50));
@@ -239,6 +272,25 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   let cursor = 0;
   let completedJobs = 0;
   let failedJobs = 0;
+  let strategyRejectedJobs = 0;
+
+  const acceptResult = (result: ScannerResult) => {
+    if (!options.strategyScript) {
+      results.push(result);
+      return;
+    }
+
+    const evaluation = evaluateScannerStrategy(result, options.strategyScript);
+    if (!evaluation?.ready) {
+      strategyRejectedJobs += 1;
+      return;
+    }
+
+    results.push({
+      ...result,
+      strategyEvaluation: evaluation,
+    });
+  };
 
   const worker = async () => {
     while (true) {
@@ -252,14 +304,14 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
       try {
         const cached = options.cache?.get(key, now());
         if (cached !== undefined) {
-          if (cached) results.push(cached);
+          if (cached) acceptResult(cached);
           continue;
         }
 
         const result = await runJob(job, options.signal);
         if (options.signal.aborted) throw abortError();
         options.cache?.set(key, result, result ? positiveTtlMs : negativeTtlMs, now());
-        if (result) results.push(result);
+        if (result) acceptResult(result);
       } catch (error) {
         if (options.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) throw abortError();
         failedJobs += 1;
@@ -282,5 +334,6 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
     failedJobs,
     totalJobs,
     skippedJobs,
+    strategyRejectedJobs,
   };
 }
