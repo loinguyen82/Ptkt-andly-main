@@ -48,19 +48,36 @@ jobs:
       - name: Smoke test production
         id: smoke
         shell: bash
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
         run: |
           set -euo pipefail
-          html="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 https://ptkt-andly.pages.dev/)"
+          target="${DEPLOYMENT_URL%% *}"
+          if [[ -z "$target" ]]; then
+            echo "Missing Cloudflare deployment URL" >&2
+            exit 1
+          fi
+          if [[ "$target" != http://* && "$target" != https://* ]]; then
+            target="https://$target"
+          fi
+          target="${target%/}"
+          echo "Smoke target: $target"
+
+          html="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$target/")"
           printf '%s' "$html" | grep -Fq '<title>SpiderTrade | Góc nhìn thị trường</title>'
-          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 https://ptkt-andly.pages.dev/manifest.json >/dev/null
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 "$target/manifest.json" >/dev/null
 
           news_file="$(mktemp)"
           curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 \
-            "https://ptkt-andly.pages.dev/api/market-news?symbol=BTC&smoke=${GITHUB_SHA}" >"$news_file"
+            "$target/api/market-news?symbol=BTC&smoke=${GITHUB_SHA}" >"$news_file"
           node - "$news_file" <<'NODE'
           const fs = require('node:fs');
           const file = process.argv[2];
           const payload = JSON.parse(fs.readFileSync(file, 'utf8'));
+          console.log('Market News smoke:', JSON.stringify({
+            articleCount: Array.isArray(payload.articles) ? payload.articles.length : 0,
+            translation: payload.translation ?? null,
+          }));
           if (!Array.isArray(payload.articles) || payload.articles.length === 0) {
             throw new Error('MARKET_NEWS_SMOKE_EMPTY');
           }
