@@ -20,4 +20,32 @@ describe("ScannerTab", () => {
     expect(screen.getByRole("status").textContent).toContain("Đã dừng quét");
     expect(screen.getByText("BTC/USDT")).toBeTruthy();
   });
+
+  it("surfaces deterministic Strategy Script provenance on evaluated results", () => {
+    const evaluated: ScannerTabResult = {
+      ...result,
+      strategyEvaluation: {
+        scriptId: "scanner-reaction-v1",
+        scriptHash: "1234567890abcdef",
+        evaluationId: "fedcba0987654321",
+        score: 0.8,
+        coverage: 1,
+        context: {
+          candleCutoff: Date.UTC(2026, 7, 24, 1, 0, 0),
+          snapshotIds: ["trendline:BTCUSDT:1H:123"],
+        },
+      },
+    };
+
+    render(<ScannerTab results={[evaluated]} progress={100} running={false} onScan={vi.fn()} onCancel={vi.fn()} onSelect={vi.fn()} />);
+
+    const provenance = screen.getByLabelText("Strategy provenance scanner-reaction-v1");
+    expect(provenance.textContent).toContain("scanner-reaction-v1");
+    expect(provenance.textContent).toContain("đạt 80%");
+    expect(provenance.textContent).toContain("dữ liệu 100%");
+    expect(provenance.textContent).toContain("script 12345678…");
+    expect(provenance.textContent).toContain("eval fedcba09…");
+    expect(provenance.textContent).toContain("cutoff 2026-08-24T01:00:00Z");
+    expect(provenance.getAttribute("title")).toContain("trendline:BTCUSDT:1H:123");
+  });
 });
