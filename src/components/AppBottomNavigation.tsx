@@ -1,7 +1,7 @@
-import { BarChart3, Bot, CircleDollarSign, Gauge, ListTree, MoreHorizontal, Newspaper, Radar, Settings2, type LucideIcon } from "lucide-react";
+import { BarChart3, Bot, CircleDollarSign, Gauge, LineChart, ListTree, MoreHorizontal, Newspaper, Radar, Settings2, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
-export type AppDestination = "chart" | "plan" | "sidekick" | "futures" | "market" | "news" | "scanner" | "settings";
+export type AppDestination = "chart" | "plan" | "sidekick" | "futures" | "market" | "news" | "scanner" | "strategy" | "settings";
 
 interface NavigationItem {
   id: AppDestination;
@@ -17,6 +17,7 @@ const navigationItems: readonly NavigationItem[] = [
   { id: "market", label: "Thị trường", icon: Gauge },
   { id: "news", label: "Tin tức", icon: Newspaper },
   { id: "scanner", label: "Bộ quét", icon: Radar },
+  { id: "strategy", label: "Backtest", icon: LineChart },
   { id: "settings", label: "Cài đặt", icon: Settings2 },
 ];
 
@@ -24,7 +25,7 @@ const mobilePrimaryItems = navigationItems.filter((item) => (
   item.id === "chart" || item.id === "plan" || item.id === "sidekick" || item.id === "futures"
 ));
 const mobileMoreItems = navigationItems.filter((item) => (
-  item.id === "market" || item.id === "news" || item.id === "scanner" || item.id === "settings"
+  item.id === "market" || item.id === "news" || item.id === "scanner" || item.id === "strategy" || item.id === "settings"
 ));
 
 interface AppBottomNavigationProps {
@@ -113,7 +114,7 @@ export default function AppBottomNavigation({ activeDestination, onNavigate }: A
         </button>
       </div>
 
-      <div className="relative hidden h-12 grid-cols-8 md:grid">
+      <div className="relative hidden h-12 grid-cols-9 md:grid">
         <span
           data-testid="bottom-navigation-indicator"
           aria-hidden="true"
@@ -121,7 +122,7 @@ export default function AppBottomNavigation({ activeDestination, onNavigate }: A
             transform: `translateX(${activeIndex * 100}%)`,
             transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
           }}
-          className="pointer-events-none absolute inset-y-1.5 left-0 w-[12.5%] px-1.5 transition-transform duration-300"
+          className="pointer-events-none absolute inset-y-1.5 left-0 w-[11.111111%] px-1.5 transition-transform duration-300"
         >
           <span className="block h-full rounded-[8px] border border-[#4b421f] bg-[linear-gradient(180deg,rgba(61,50,21,0.9),rgba(43,49,57,0.75))] shadow-[0_8px_18px_rgba(0,0,0,0.24)]" />
         </span>
@@ -134,7 +135,7 @@ export default function AppBottomNavigation({ activeDestination, onNavigate }: A
               type="button"
               aria-current={active ? "location" : undefined}
               onClick={() => navigate(item.id)}
-              className={`ui-pressable relative z-10 flex min-w-0 flex-row items-center justify-center gap-2 rounded-[8px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#fcd535] ${active ? "text-[#fcd535]" : "text-[#848e9c] hover:text-[#eaecef]"}`}
+              className={`ui-pressable relative z-10 flex min-w-0 flex-row items-center justify-center gap-1.5 rounded-[8px] px-2 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#fcd535] ${active ? "text-[#fcd535]" : "text-[#848e9c] hover:text-[#eaecef]"}`}
             >
               <span className={`flex h-4 items-center justify-center transition-[transform,color] duration-300 ${active ? "ui-bottom-nav-icon-active -translate-y-0.5 scale-110" : ""}`}>
                 <Icon className="h-4 w-4" strokeWidth={active ? 2.4 : 1.8} aria-hidden="true" />
