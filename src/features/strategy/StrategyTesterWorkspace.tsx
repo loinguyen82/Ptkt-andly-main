@@ -13,6 +13,7 @@ interface StrategyTesterWorkspaceProps {
 export default function StrategyTesterWorkspace({ onClose }: StrategyTesterWorkspaceProps) {
   const { contracts, selectedContract, setSelectedContract, contractsLoading, contractsError, retryContracts } = useFuturesContracts({ fallbackContracts });
   const [defaultTimeframe] = useState<Timeframe>("4H");
+  const liveMetadataReady = !contractsLoading && !contractsError;
 
   return (
     <div className="fixed inset-0 z-[70] overflow-y-auto bg-[#0b0e11]/95 px-2 py-2 backdrop-blur-sm sm:px-4 sm:py-4" role="dialog" aria-modal="true" aria-labelledby="strategy-tester-workspace-title">
@@ -31,7 +32,7 @@ export default function StrategyTesterWorkspace({ onClose }: StrategyTesterWorks
                 const next = contracts.find((contract) => contract.apiSymbol === event.target.value);
                 if (next) setSelectedContract(next);
               }}
-              disabled={contractsLoading}
+              disabled={!liveMetadataReady}
               className="h-9 max-w-[180px] rounded-[4px] border border-[#2b3139] bg-[#181a20] px-2.5 text-xs text-[#eaecef] outline-none focus:border-[#fcd535] disabled:opacity-50"
             >
               {contracts.map((contract) => <option key={contract.apiSymbol} value={contract.apiSymbol}>{contract.displaySymbol}</option>)}
@@ -40,14 +41,20 @@ export default function StrategyTesterWorkspace({ onClose }: StrategyTesterWorks
           </div>
         </header>
 
-        {contractsError && (
-          <div className="border-b border-[#4b421f] bg-[#3d3215] px-4 py-2 text-[10px] text-[#fcd535]">
-            Không tải được danh sách Futures mới nhất. Đang dùng market dự phòng.
-            <button type="button" onClick={retryContracts} className="ml-2 underline underline-offset-2">Thử lại</button>
+        {contractsLoading && (
+          <div role="status" className="border-b border-[#2b3139] bg-[#111318] px-4 py-3 text-[10px] text-[#848e9c]">
+            Đang xác minh catalog và tick-size trực tiếp từ Binance Futures trước khi mở Strategy Tester…
           </div>
         )}
 
-        <StrategyTesterPanel contract={selectedContract} defaultTimeframe={defaultTimeframe} />
+        {contractsError && (
+          <div role="alert" className="border-b border-[#522931] bg-[#321d23] px-4 py-3 text-[10px] text-[#f6465d]">
+            Không thể xác minh metadata Binance Futures live. Strategy Tester đang khóa để không backtest bằng tick-size fallback.
+            <button type="button" onClick={retryContracts} className="ml-2 font-medium underline underline-offset-2">Thử lại</button>
+          </div>
+        )}
+
+        {liveMetadataReady && <StrategyTesterPanel contract={selectedContract} defaultTimeframe={defaultTimeframe} />}
       </div>
     </div>
   );
