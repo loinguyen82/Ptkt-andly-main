@@ -6,10 +6,10 @@ import {
   STRATEGY_SCRIPT_LIBRARY_EVENT,
   type StrategyScriptLibraryEntry,
 } from "./strategyScriptLibrary";
+import { strategyScriptCompatibleWithFourTabFacts } from "./fourTabStrategyFacts";
 import {
   evaluateFourTabStrategyScript,
   matchingClosedMarketClose,
-  strategyScriptCompatibleWithFourTabFacts,
 } from "./smartChecklistStrategy";
 
 interface SmartChecklistStrategyPanelProps {
