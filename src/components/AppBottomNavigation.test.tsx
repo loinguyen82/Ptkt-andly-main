@@ -11,8 +11,9 @@ describe("app bottom navigation", () => {
     const view = render(<AppBottomNavigation activeDestination="chart" onNavigate={onNavigate} />);
     const navigation = screen.getByRole("navigation", { name: "Điều hướng chính ứng dụng" });
 
-    expect(screen.getAllByRole("button")).toHaveLength(13);
+    expect(screen.getAllByRole("button")).toHaveLength(14);
     expect(screen.getAllByRole("button", { name: "Futures" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Backtest" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Biểu đồ" }).some((button) => button.getAttribute("aria-current") === "location")).toBe(true);
     expect(screen.getByTestId("bottom-navigation-indicator").getAttribute("style")).toContain("translateX(0%)");
     expect(navigation.className).toContain("fixed");
@@ -24,7 +25,7 @@ describe("app bottom navigation", () => {
 
     view.rerender(<AppBottomNavigation activeDestination="settings" onNavigate={onNavigate} />);
     expect(screen.getAllByRole("button", { name: "Cài đặt" }).some((button) => button.getAttribute("aria-current") === "location")).toBe(true);
-    expect(screen.getByTestId("bottom-navigation-indicator").getAttribute("style")).toContain("translateX(700%)");
+    expect(screen.getByTestId("bottom-navigation-indicator").getAttribute("style")).toContain("translateX(800%)");
     expect(navigation.classList.contains("ui-bottom-nav-enter")).toBe(true);
   });
 

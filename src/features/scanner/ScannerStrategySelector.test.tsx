@@ -20,6 +20,23 @@ const customScript = {
   }],
 };
 
+const fourTabScript = {
+  version: 1 as const,
+  id: "four-tab-custom-v1",
+  name: "Four Tab custom",
+  mode: "ALL" as const,
+  entrySide: "LONG" as const,
+  timeframePolicy: "MULTI_TIMEFRAME" as const,
+  conditions: [{
+    id: "bullish",
+    label: "Scenario bullish",
+    fact: "scenario.direction",
+    operator: "EQ" as const,
+    value: "BULLISH",
+    required: true,
+  }],
+};
+
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
@@ -38,6 +55,19 @@ describe("ScannerStrategySelector", () => {
 
     const select = screen.getByLabelText("Bộ lọc Strategy Script cho Scanner") as HTMLSelectElement;
     expect([...select.options].some((option) => option.value === customScript.id && option.textContent?.includes("Scanner custom"))).toBe(true);
+    expect(screen.getByRole("status").textContent).toContain("Đã lưu");
+  });
+
+  it("keeps saved Four-Tab fact scripts out of the Scanner selector", () => {
+    render(<ScannerStrategySelector />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Quản lý script/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Tạo mới" }));
+    fireEvent.change(screen.getByLabelText("Nội dung Strategy Script JSON"), { target: { value: JSON.stringify(fourTabScript, null, 2) } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+
+    const select = screen.getByLabelText("Bộ lọc Strategy Script cho Scanner") as HTMLSelectElement;
+    expect([...select.options].some((option) => option.value === fourTabScript.id)).toBe(false);
     expect(screen.getByRole("status").textContent).toContain("Đã lưu");
   });
 
