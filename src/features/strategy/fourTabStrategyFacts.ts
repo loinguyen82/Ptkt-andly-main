@@ -1,6 +1,7 @@
 import type { FourTabAnalysisSnapshot, LevelCluster } from "@/integration/four-tab-snapshot-v2";
 import { isActionableRoute } from "@/integration/four-tab-snapshot-v2";
 import type { StrategyFacts } from "./ruleEngine";
+import type { StrategyScript } from "./strategyScript";
 
 export const FOUR_TAB_STRATEGY_FACTS = {
   symbol: "market.symbol",
@@ -34,6 +35,13 @@ export const FOUR_TAB_STRATEGY_FACTS = {
   coverageMissingCount: "coverage.missingCount",
   evidenceGroupCount: "evidence.groupCount",
 } as const;
+
+const FOUR_TAB_FACT_NAMES = new Set<string>(Object.values(FOUR_TAB_STRATEGY_FACTS));
+
+export function strategyScriptCompatibleWithFourTabFacts(script: StrategyScript): boolean {
+  return script.conditions.length > 0
+    && script.conditions.every((condition) => FOUR_TAB_FACT_NAMES.has(condition.fact));
+}
 
 function clusterMidpoint(cluster: LevelCluster | undefined): number | undefined {
   if (!cluster) return undefined;
