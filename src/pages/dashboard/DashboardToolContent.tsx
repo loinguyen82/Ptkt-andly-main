@@ -11,6 +11,7 @@ const SettingsTab = lazy(() => import("@/components/SettingsTab"));
 const MarketNewsTab = lazy(() => import("@/features/market-news/MarketNewsTab"));
 const MarketTab = lazy(() => import("@/features/dashboardTabs").then((module) => ({ default: module.MarketTab })));
 const ScannerTab = lazy(() => import("@/features/dashboardTabs").then((module) => ({ default: module.ScannerTab })));
+const ScannerStrategySelector = lazy(() => import("@/features/scanner/ScannerStrategySelector"));
 
 export type DashboardToolTabId = "market" | "news" | "scanner" | "futures" | "settings";
 
@@ -59,7 +60,12 @@ function renderTool(
       );
     }
     case "scanner":
-      return <ScannerTab {...scanner} />;
+      return (
+        <>
+          <ScannerStrategySelector />
+          <ScannerTab {...scanner} />
+        </>
+      );
     case "news":
       return <MarketNewsTab {...news} />;
     case "futures":
