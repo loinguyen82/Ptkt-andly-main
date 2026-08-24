@@ -130,11 +130,11 @@ export function buildProtectedHistoricalFactFrames(input: HistoricalFactFrameBui
       continue;
     }
 
-    frames.push(Object.freeze({
+    frames.push({
       candleCutoff: cutoff,
-      facts: Object.freeze(fourTabStrategyFacts(built.snapshot, candle.close)),
-      snapshotIds: Object.freeze(fourTabStrategySnapshotIds(built.snapshot)),
-    }));
+      facts: fourTabStrategyFacts(built.snapshot, candle.close),
+      snapshotIds: fourTabStrategySnapshotIds(built.snapshot),
+    });
   }
 
   return {
