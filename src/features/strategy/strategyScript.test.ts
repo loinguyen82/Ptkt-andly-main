@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import {
+  evaluateStrategyScript,
+  strategyScriptHash,
+  validateStrategyEvaluationContext,
+  validateStrategyScript,
+  type StrategyEvaluationContext,
+  type StrategyScript,
+} from "./strategyScript";
+
+const context: StrategyEvaluationContext = {
+  symbol: "btcusdt",
+  timeframe: "1h",
+  candleCutoff: 1_787_526_000_000,
+  snapshotIds: ["ichimoku-a", "trendline-b", "ichimoku-a"],
+};
+
+const weightedScript: StrategyScript = {
+  version: 1,
+  id: "retest-long",
+  name: "Retest Long",
+  mode: "WEIGHTED",
+  entrySide: "LONG",
+  timeframePolicy: "MULTI_TIMEFRAME",
+  minScore: 0.6,
+  minCoverage: 0.5,
+  conditions: [
+    { id: "trend", label: "Trend aligned", fact: "trend", operator: "EQ", value: "BULLISH", required: true, weight: 2 },
+    { id: "volume", label: "Volume", fact: "volumeRatio", operator: "GTE", value: 1, weight: 1 },
+  ],
+};
+
+describe("strategyScript", () => {
+  it("keeps the executable hash stable across cosmetic metadata changes", () => {
+    const renamed: StrategyScript = {
+      ...weightedScript,
+      name: "  Different display name  ",
+      description: "presentation only",
+      conditions: weightedScript.conditions.map((condition) => ({
+        ...condition,
+        label: `Display ${condition.label}`,
+        detail: "cosmetic explanation",
+      })),
+    };
+    expect(strategyScriptHash(renamed)).toBe(strategyScriptHash(weightedScript));
+  });
+
+  it("changes the hash when executable semantics change", () => {
+    const changed: StrategyScript = {
+      ...weightedScript,
+      conditions: weightedScript.conditions.map((condition) => condition.id === "volume" ? { ...condition, value: 1.5 } : condition),
+    };
+    expect(strategyScriptHash(changed)).not.toBe(strategyScriptHash(weightedScript));
+  });
+
+  it("evaluates weighted scripts with deterministic cutoff provenance", () => {
+    const result = evaluateStrategyScript(weightedScript, { trend: "BULLISH", volumeRatio: 1.2 }, context);
+    const replay = evaluateStrategyScript(weightedScript, { trend: "BULLISH", volumeRatio: 1.2 }, {
+      ...context,
+      symbol: "BTCUSDT",
+      snapshotIds: ["trendline-b", "ichimoku-a"],
+    });
+
+    expect(result.ready).toBe(true);
+    expect(result.scriptId).toBe("retest-long");
+    expect(result.scriptHash).toBe(strategyScriptHash(weightedScript));
+    expect(result.context.symbol).toBe("BTCUSDT");
+    expect(result.context.snapshotIds).toEqual(["ichimoku-a", "trendline-b"]);
+    expect(result.evaluationId).toBe(replay.evaluationId);
+  });
+
+  it("changes evaluation provenance if facts or candle cutoff change", () => {
+    const baseline = evaluateStrategyScript(weightedScript, { trend: "BULLISH", volumeRatio: 1.2 }, context);
+    const differentFacts = evaluateStrategyScript(weightedScript, { trend: "BULLISH", volumeRatio: 1.3 }, context);
+    const laterCutoff = evaluateStrategyScript(weightedScript, { trend: "BULLISH", volumeRatio: 1.2 }, {
+      ...context,
+      candleCutoff: context.candleCutoff + 3_600_000,
+    });
+
+    expect(differentFacts.factsHash).not.toBe(baseline.factsHash);
+    expect(differentFacts.evaluationId).not.toBe(baseline.evaluationId);
+    expect(laterCutoff.evaluationId).not.toBe(baseline.evaluationId);
+  });
+
+  it("supports ALL and ANY without treating unknown required facts as passes", () => {
+    const allScript: StrategyScript = { ...weightedScript, id: "all", mode: "ALL", minCoverage: 0.5 };
+    const anyScript: StrategyScript = { ...weightedScript, id: "any", mode: "ANY", minCoverage: 0.5 };
+
+    expect(evaluateStrategyScript(allScript, { trend: "BULLISH", volumeRatio: 0.5 }, context).ready).toBe(false);
+    expect(evaluateStrategyScript(allScript, { trend: "BULLISH" }, context).ready).toBe(false);
+    expect(evaluateStrategyScript(allScript, { trend: "BULLISH", volumeRatio: 1.2 }, context).ready).toBe(true);
+    expect(evaluateStrategyScript(anyScript, { trend: "BULLISH", volumeRatio: 0.5 }, context).ready).toBe(true);
+    expect(evaluateStrategyScript(anyScript, { volumeRatio: 2 }, context).ready).toBe(false);
+  });
+
+  it("rejects malformed scripts and missing cutoff provenance", () => {
+    const invalid: StrategyScript = {
+      ...weightedScript,
+      minScore: 1.2,
+      conditions: [weightedScript.conditions[0], weightedScript.conditions[0]],
+    };
+    expect(validateStrategyScript(invalid)).toContain("MIN_SCORE_OUT_OF_RANGE");
+    expect(validateStrategyScript(invalid)).toContain("DUPLICATE_CONDITION_ID:trend");
+    expect(validateStrategyEvaluationContext({ ...context, candleCutoff: 0 })).toContain("INVALID_CANDLE_CUTOFF");
+    expect(() => evaluateStrategyScript(invalid, {}, context)).toThrow(/Invalid strategy script/);
+    expect(() => evaluateStrategyScript(weightedScript, {}, { ...context, candleCutoff: 0 })).toThrow(/Invalid strategy evaluation context/);
+  });
+});
