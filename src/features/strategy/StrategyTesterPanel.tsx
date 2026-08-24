@@ -322,8 +322,8 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
       setError(`Data depth phải từ ${MIN_STRATEGY_TESTER_BARS} đến ${MAX_STRATEGY_TESTER_BARS} nến.`);
       return;
     }
-    if (!Number.isFinite(testWindowPercent) || testWindowPercent < 0 || testWindowPercent > 100) {
-      setError("OOS/test window phải từ 0 đến 100%.");
+    if (!Number.isFinite(testWindowPercent) || testWindowPercent <= 0 || testWindowPercent > 100) {
+      setError("OOS/test window phải lớn hơn 0 và tối đa 100%.");
       return;
     }
     if (!Number.isFinite(initialEquity) || initialEquity <= 0) {
@@ -480,8 +480,8 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
         {showAdvanced && (
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <label className="block">
-              <span className="mb-1.5 block text-[10px] text-[#848e9c]">OOS / test window cuối (%)</span>
-              <input type="number" min={0} max={100} step={5} value={testWindowPercent} disabled={running} onChange={(event) => setTestWindowPercent(Number(event.target.value))} className={inputClass} />
+              <span className="mb-1.5 block text-[10px] text-[#848e9c]">Test window cuối (%) · 100 = toàn bộ</span>
+              <input type="number" min={1} max={100} step={5} value={testWindowPercent} disabled={running} onChange={(event) => setTestWindowPercent(Number(event.target.value))} className={inputClass} />
             </label>
             <label className="block">
               <span className="mb-1.5 block text-[10px] text-[#848e9c]">Trade cost / side (%)</span>
