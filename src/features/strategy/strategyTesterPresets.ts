@@ -15,10 +15,10 @@ export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.free
     conditions: [
       {
         id: "long-direction",
-        label: "Scenario LONG",
+        label: "Scenario BULLISH",
         fact: FOUR_TAB_STRATEGY_FACTS.scenarioDirection,
         operator: "EQ",
-        value: "LONG",
+        value: "BULLISH",
         required: true,
       },
       {
@@ -66,10 +66,10 @@ export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.free
     conditions: [
       {
         id: "short-direction",
-        label: "Scenario SHORT",
+        label: "Scenario BEARISH",
         fact: FOUR_TAB_STRATEGY_FACTS.scenarioDirection,
         operator: "EQ",
-        value: "SHORT",
+        value: "BEARISH",
         required: true,
       },
       {
@@ -110,17 +110,17 @@ export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.free
     version: 1,
     id: "tester-exit-long-on-short-v1",
     name: "Tester · Thoát LONG khi đảo SHORT",
-    description: "Thoát vị thế LONG ở open của nến kế tiếp sau khi Four-Tab đóng nến xác nhận scenario SHORT.",
+    description: "Thoát LONG ở open nến kế tiếp sau khi Four-Tab đóng nến xác nhận scenario BEARISH.",
     mode: "ALL",
     entrySide: "BOTH",
     timeframePolicy: "PRIMARY",
     conditions: [
       {
         id: "exit-long-opposite",
-        label: "Scenario chuyển SHORT",
+        label: "Scenario chuyển BEARISH",
         fact: FOUR_TAB_STRATEGY_FACTS.scenarioDirection,
         operator: "EQ",
-        value: "SHORT",
+        value: "BEARISH",
         required: true,
       },
     ],
@@ -129,17 +129,17 @@ export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.free
     version: 1,
     id: "tester-exit-short-on-long-v1",
     name: "Tester · Thoát SHORT khi đảo LONG",
-    description: "Thoát vị thế SHORT ở open của nến kế tiếp sau khi Four-Tab đóng nến xác nhận scenario LONG.",
+    description: "Thoát SHORT ở open nến kế tiếp sau khi Four-Tab đóng nến xác nhận scenario BULLISH.",
     mode: "ALL",
     entrySide: "BOTH",
     timeframePolicy: "PRIMARY",
     conditions: [
       {
         id: "exit-short-opposite",
-        label: "Scenario chuyển LONG",
+        label: "Scenario chuyển BULLISH",
         fact: FOUR_TAB_STRATEGY_FACTS.scenarioDirection,
         operator: "EQ",
-        value: "LONG",
+        value: "BULLISH",
         required: true,
       },
     ],
