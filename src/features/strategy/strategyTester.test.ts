@@ -60,6 +60,21 @@ describe("Strategy Tester kernel", () => {
     expect(result.trades[0].grossReturn).toBeCloseTo((104 - 102) / 102);
   });
 
+  it("rejects overlapping replay bars so next-open execution cannot predate the signal cutoff", () => {
+    const overlappingBars: StrategyReplayBar[] = [
+      bars[0],
+      { ...bars[1], openTime: 150 },
+      bars[2],
+    ];
+
+    expect(() => runStrategyTester({
+      symbol: "BTCUSDT",
+      timeframe: "1H",
+      direction: "LONG",
+      entryScript: script("entry", "enter", true),
+    }, overlappingBars, [])).toThrow(/next bar must open after the previous bar closes/);
+  });
+
   it("never enters from the final closed candle because no next bar open exists", () => {
     const result = runStrategyTester({
       symbol: "BTCUSDT",
