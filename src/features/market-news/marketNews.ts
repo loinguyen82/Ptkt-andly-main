@@ -11,7 +11,7 @@ export interface MarketNewsItem {
   sentiment: MarketNewsSentiment;
 }
 
-interface MarketNewsFallbackResponse {
+interface MarketNewsApiResponse {
   articles?: Array<{
     id?: unknown;
     title?: unknown;
@@ -33,11 +33,13 @@ function fallbackSentiment(value: unknown): MarketNewsSentiment {
   return value === "positive" || value === "negative" || value === "neutral" ? value : "neutral";
 }
 
-async function fetchFallbackMarketNews(signal?: AbortSignal): Promise<MarketNewsItem[]> {
-  const response = await fetch("/api/market-news", { headers: { Accept: "application/json" }, signal });
-  if (!response.ok) throw new Error(`MARKET_NEWS_FALLBACK_${response.status}`);
-  const payload = await response.json() as MarketNewsFallbackResponse;
-  if (!Array.isArray(payload.articles)) throw new Error("MARKET_NEWS_FALLBACK_INVALID");
+function newsBaseSymbol(symbol?: string): string | undefined {
+  const normalized = symbol?.trim().toUpperCase().replace(/(?:USDT|USDC|BUSD|USD|PERP)$/u, "") ?? "";
+  return /^[A-Z0-9]{2,20}$/u.test(normalized) ? normalized : undefined;
+}
+
+function normalizeApiArticles(payload: MarketNewsApiResponse): MarketNewsItem[] {
+  if (!Array.isArray(payload.articles)) throw new Error("MARKET_NEWS_API_INVALID");
   const unique = new Map<string, MarketNewsItem>();
   for (const article of payload.articles) {
     const id = typeof article.id === "string" ? article.id : "";
@@ -52,24 +54,50 @@ async function fetchFallbackMarketNews(signal?: AbortSignal): Promise<MarketNews
       source: typeof article.source === "string" && article.source.trim() ? article.source : "Tin thị trường",
       url,
       publishedAt,
-      symbols: Array.isArray(article.symbols) ? [...new Set(article.symbols.filter((symbol): symbol is string => typeof symbol === "string"))] : [],
+      symbols: Array.isArray(article.symbols) ? [...new Set(article.symbols.filter((item): item is string => typeof item === "string"))] : [],
       sentiment: fallbackSentiment(article.sentiment),
     });
   }
   return [...unique.values()].sort((left, right) => right.publishedAt - left.publishedAt);
 }
 
-export async function fetchMarketNews(symbol?: string, signal?: AbortSignal): Promise<MarketNewsItem[]> {
-  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+async function fetchMarketNewsApi(symbol?: string, signal?: AbortSignal): Promise<MarketNewsItem[]> {
+  const baseSymbol = newsBaseSymbol(symbol);
+  const endpoint = baseSymbol ? `/api/market-news?symbol=${encodeURIComponent(baseSymbol)}` : "/api/market-news";
+  const response = await fetch(endpoint, { headers: { Accept: "application/json" }, signal });
+  if (!response.ok) throw new Error(`MARKET_NEWS_API_${response.status}`);
+  return normalizeApiArticles(await response.json() as MarketNewsApiResponse);
+}
+
+async function fetchDirectSupabaseMarketNews(symbol?: string): Promise<MarketNewsItem[]> {
   const supabase = await loadSupabase();
-  if (!supabase) return fetchFallbackMarketNews(signal);
-  const { data, error } = await supabase.rpc("get_news_feed", { p_symbol: symbol ? symbol.replace(/(?:USDT|USDC|BUSD|USD|PERP)$/iu, "") : null, p_limit: 50, p_before: null });
-  if (error || !data?.length) return fetchFallbackMarketNews(signal);
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("get_news_feed", { p_symbol: newsBaseSymbol(symbol) ?? null, p_limit: 50, p_before: null });
+  if (error || !data?.length) return [];
   return data.map((row: { id: string; title: string; summary: string | null; source: string; canonical_url: string; published_at: string | null; symbols: string[] | null; sentiment: string | null }) => ({
-    id: row.id, title: row.title, summary: row.summary || "Mở bài viết để xem nội dung đầy đủ.", source: row.source || "Tin thị trường", url: row.canonical_url,
-    publishedAt: row.published_at ? Date.parse(row.published_at) : Date.now(), symbols: row.symbols ?? [],
+    id: row.id,
+    title: row.title,
+    summary: row.summary || "Mở bài viết để xem nội dung đầy đủ.",
+    source: row.source || "Tin thị trường",
+    url: row.canonical_url,
+    publishedAt: row.published_at ? Date.parse(row.published_at) : Date.now(),
+    symbols: row.symbols ?? [],
     sentiment: row.sentiment === "BULLISH" ? "positive" : row.sentiment === "BEARISH" ? "negative" : "neutral",
   } satisfies MarketNewsItem)).sort((left, right) => right.publishedAt - left.publishedAt);
+}
+
+export async function fetchMarketNews(symbol?: string, signal?: AbortSignal): Promise<MarketNewsItem[]> {
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  try {
+    const articles = await fetchMarketNewsApi(symbol, signal);
+    if (articles.length) return articles;
+  } catch (cause) {
+    if (signal?.aborted || (cause instanceof DOMException && cause.name === "AbortError")) throw cause;
+    const direct = await fetchDirectSupabaseMarketNews(symbol);
+    if (direct.length) return direct;
+    throw cause;
+  }
+  return fetchDirectSupabaseMarketNews(symbol);
 }
 
 export async function fetchNewsSymbolCounts(): Promise<Array<{ symbol: string; count: number }>> {

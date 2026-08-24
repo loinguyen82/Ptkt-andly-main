@@ -24,6 +24,7 @@ export interface ClaimedNewsItem {
 
 export interface NewsEnrichment {
   language: string;
+  title_vi: string;
   summary: string;
   sentiment: "BULLISH" | "BEARISH" | "NEUTRAL" | "MIXED";
   relevance: number;
