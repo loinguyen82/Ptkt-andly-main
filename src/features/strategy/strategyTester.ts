@@ -103,6 +103,9 @@ function validateBars(bars: readonly StrategyReplayBar[]): void {
     if (!Number.isSafeInteger(bar.openTime) || !Number.isSafeInteger(bar.closeTime) || bar.openTime < 0 || bar.closeTime <= bar.openTime) {
       throw new Error("Strategy Tester bars require valid increasing integer timestamps");
     }
+    if (previousCloseTime >= 0 && bar.openTime <= previousCloseTime) {
+      throw new Error("Strategy Tester next bar must open after the previous bar closes");
+    }
     finitePositive(bar.open, "bar.open");
     finitePositive(bar.high, "bar.high");
     finitePositive(bar.low, "bar.low");
