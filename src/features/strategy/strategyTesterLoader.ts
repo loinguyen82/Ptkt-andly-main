@@ -96,8 +96,8 @@ function normalizeCutoff(value: number | undefined, fallback: number): number {
 
 function normalizedTestWindowPercent(value: number | undefined): number {
   const requested = value ?? DEFAULT_STRATEGY_TEST_WINDOW_PERCENT;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 100) {
-    throw new Error("Strategy Tester test window percent must be between 0 and 100");
+  if (!Number.isFinite(requested) || requested <= 0 || requested > 100) {
+    throw new Error("Strategy Tester test window percent must be greater than 0 and at most 100");
   }
   return requested;
 }
@@ -155,7 +155,6 @@ function testStartFromFrames(data: StrategyTesterDataLoad, testWindowPercent: nu
   if (cutoffs.length === 0) {
     throw new Error("Strategy Tester has no protected complete fact frame in this window");
   }
-  if (testWindowPercent <= 0) return cutoffs[0]!;
   const startIndex = Math.min(
     cutoffs.length - 1,
     Math.max(0, Math.floor(cutoffs.length * (1 - testWindowPercent / 100))),
