@@ -34,13 +34,18 @@ function validateCutoff(value: number | undefined, name: string): void {
 }
 
 function immutableClosedHistory(candles: readonly Candle[]): readonly Candle[] {
-  const closed = confirmedCandles(candles, Number.MAX_SAFE_INTEGER);
   let previousClose = -1;
-  return Object.freeze(closed.map((candle) => {
-    if (candle.closeTime <= previousClose) throw new Error("Historical strategy candles must be strictly ordered by closeTime");
+  for (const candle of candles) {
+    if (!candle.closed) continue;
+    if (candle.closeTime <= previousClose) {
+      throw new Error("Historical strategy candles must be strictly ordered by closeTime");
+    }
     previousClose = candle.closeTime;
-    return Object.freeze({ ...candle });
-  }));
+  }
+  return Object.freeze(
+    confirmedCandles(candles, Number.MAX_SAFE_INTEGER)
+      .map((candle) => Object.freeze({ ...candle })),
+  );
 }
 
 export function strategyHistoryThroughCutoff(
