@@ -56,7 +56,7 @@ jobs:
 
           news_file="$(mktemp)"
           curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 \
-            'https://ptkt-andly.pages.dev/api/market-news?symbol=BTC' >"$news_file"
+            "https://ptkt-andly.pages.dev/api/market-news?symbol=BTC&smoke=${GITHUB_SHA}" >"$news_file"
           node - "$news_file" <<'NODE'
           const fs = require('node:fs');
           const file = process.argv[2];
