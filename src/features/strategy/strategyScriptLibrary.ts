@@ -6,6 +6,7 @@ import {
 
 const LIBRARY_KEY = "spidertrade-strategy-script-library-v1";
 const SELECTED_KEY = "spidertrade-scanner-strategy-selection-v1";
+export const SCANNER_STRATEGY_SELECTION_EVENT = "spidertrade:scanner-strategy-selection";
 
 interface StorageLike {
   getItem(key: string): string | null;
@@ -123,6 +124,9 @@ export function saveSelectedScannerStrategyId(id: string | undefined, storage?: 
   if (!target) return;
   try {
     target.setItem(SELECTED_KEY, id?.trim() ?? "");
+    if (!storage && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(SCANNER_STRATEGY_SELECTION_EVENT, { detail: id?.trim() || undefined }));
+    }
   } catch {
     // Persistence is best-effort.
   }
