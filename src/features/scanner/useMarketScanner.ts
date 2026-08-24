@@ -3,6 +3,12 @@ import { fetchFuturesTickers, type BinanceFuturesContract } from "@/api/binanceF
 import type { Timeframe } from "@/data/tradingData";
 import { strategyScriptHash, type StrategyScript } from "@/features/strategy/strategyScript";
 import {
+  loadSelectedScannerStrategyId,
+  loadStrategyScriptLibrary,
+  resolveSelectedScannerStrategy,
+  SCANNER_STRATEGY_SELECTION_EVENT,
+} from "@/features/strategy/strategyScriptLibrary";
+import {
   DEFAULT_SCANNER_TIMEFRAMES,
   MARKET_SCANNER_MAX_CONTRACTS,
   MARKET_SCANNER_MAX_JOBS,
@@ -14,17 +20,29 @@ import {
 
 export type { ScannerResult } from "./marketScanner";
 
+function loadPersistedScannerStrategy(): StrategyScript | undefined {
+  return resolveSelectedScannerStrategy(loadStrategyScriptLibrary(), loadSelectedScannerStrategyId());
+}
+
 export function useMarketScanner(contracts: BinanceFuturesContract[], strategyScript?: StrategyScript) {
   const [results, setResults] = useState<ScannerResult[]>([]);
   const [progress, setProgress] = useState(0);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [persistedStrategy, setPersistedStrategy] = useState<StrategyScript | undefined>(() => strategyScript ? undefined : loadPersistedScannerStrategy());
   const abortRef = useRef<AbortController | null>(null);
   const cacheRef = useRef(new MarketScannerCache());
-  const strategyKey = strategyScript ? strategyScriptHash(strategyScript) : "none";
+  const activeStrategy = strategyScript ?? persistedStrategy;
+  const strategyKey = activeStrategy ? strategyScriptHash(activeStrategy) : "none";
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    if (strategyScript || typeof window === "undefined") return;
+    const onSelectionChange = () => setPersistedStrategy(loadPersistedScannerStrategy());
+    window.addEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onSelectionChange);
+    return () => window.removeEventListener(SCANNER_STRATEGY_SELECTION_EVENT, onSelectionChange);
+  }, [strategyScript]);
   useEffect(() => {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -32,7 +50,7 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
     setProgress(0);
     setRunning(false);
     setError(undefined);
-    setNotice(strategyScript ? `Đã chọn bộ lọc “${strategyScript.name}”. Quét lại để áp dụng.` : undefined);
+    setNotice(activeStrategy ? `Đã chọn bộ lọc “${activeStrategy.name}”. Quét lại để áp dụng.` : undefined);
   }, [strategyKey]);
 
   const cancel = () => {
@@ -69,7 +87,7 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
         concurrency: 4,
         resultLimit: 100,
         cache: cacheRef.current,
-        strategyScript,
+        strategyScript: activeStrategy,
         onProgress: (nextProgress) => {
           if (!controller.signal.aborted) setProgress(nextProgress);
         },
@@ -78,8 +96,8 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
       setResults(summary.results);
       setProgress(100);
       const scopeNotice = `Đã quét tối đa ${MARKET_SCANNER_MAX_CONTRACTS} hợp đồng USDT trên ${requestedTimeframe ? "1" : DEFAULT_SCANNER_TIMEFRAMES.length} khung thời gian.`;
-      const strategyNotice = strategyScript
-        ? `Bộ lọc “${strategyScript.name}” loại ${summary.strategyRejectedJobs} kết quả không đạt điều kiện.`
+      const strategyNotice = activeStrategy
+        ? `Bộ lọc “${activeStrategy.name}” loại ${summary.strategyRejectedJobs} kết quả không đạt điều kiện.`
         : undefined;
       setNotice([
         rankingNotice,
