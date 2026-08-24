@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { FourTabAnalysisSnapshot, LevelCluster } from "@/integration/four-tab-snapshot-v2";
 import { createMarketSeriesKey, marketDataStore } from "@/features/market/market-data-store";
-import { FOUR_TAB_STRATEGY_FACTS, fourTabStrategyFacts, fourTabStrategySnapshotIds } from "./fourTabStrategyFacts";
+import {
+  FOUR_TAB_STRATEGY_FACTS,
+  fourTabStrategyFacts,
+  fourTabStrategySnapshotIds,
+  strategyScriptCompatibleWithFourTabFacts,
+} from "./fourTabStrategyFacts";
 import { evaluateStrategyScript, type StrategyScript } from "./strategyScript";
 import {
   evaluateFourTabStrategyScript,
   matchingClosedMarketClose,
-  strategyScriptCompatibleWithFourTabFacts,
 } from "./smartChecklistStrategy";
 
 function cluster(id: string, low: number, high: number): LevelCluster {
