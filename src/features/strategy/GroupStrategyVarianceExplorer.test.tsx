@@ -81,7 +81,7 @@ describe("GroupStrategyVarianceExplorer", () => {
     expect(screen.getByText("BTCUSDT")).toBeTruthy();
     expect(screen.getByText("ETHUSDT")).toBeTruthy();
     expect(screen.getByText("53.3%")).toBeTruthy();
-    expect(screen.getByText("14.0%")).toBeTruthy();
+    expect(screen.getAllByText("14.0%")).toHaveLength(2);
     expect(screen.getByText(/300 bars · test window 30%/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Xóa cohort" }));
