@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchFuturesTickers, type BinanceFuturesContract } from "@/api/binanceFutures";
 import type { Timeframe } from "@/data/tradingData";
+import type { StrategyScript } from "@/features/strategy/strategyScript";
 import {
   DEFAULT_SCANNER_TIMEFRAMES,
   MARKET_SCANNER_MAX_CONTRACTS,
@@ -13,7 +14,7 @@ import {
 
 export type { ScannerResult } from "./marketScanner";
 
-export function useMarketScanner(contracts: BinanceFuturesContract[]) {
+export function useMarketScanner(contracts: BinanceFuturesContract[], strategyScript?: StrategyScript) {
   const [results, setResults] = useState<ScannerResult[]>([]);
   const [progress, setProgress] = useState(0);
   const [running, setRunning] = useState(false);
@@ -58,6 +59,7 @@ export function useMarketScanner(contracts: BinanceFuturesContract[]) {
         concurrency: 4,
         resultLimit: 100,
         cache: cacheRef.current,
+        strategyScript,
         onProgress: (nextProgress) => {
           if (!controller.signal.aborted) setProgress(nextProgress);
         },
@@ -66,7 +68,15 @@ export function useMarketScanner(contracts: BinanceFuturesContract[]) {
       setResults(summary.results);
       setProgress(100);
       const scopeNotice = `Đã quét tối đa ${MARKET_SCANNER_MAX_CONTRACTS} hợp đồng USDT trên ${requestedTimeframe ? "1" : DEFAULT_SCANNER_TIMEFRAMES.length} khung thời gian.`;
-      setNotice([rankingNotice, scopeNotice, summary.skippedJobs > 0 ? `Bỏ qua ${summary.skippedJobs} job vượt ngân sách.` : undefined].filter(Boolean).join(" "));
+      const strategyNotice = strategyScript && summary.strategyRejectedJobs > 0
+        ? `Strategy Script loại ${summary.strategyRejectedJobs} kết quả không đạt điều kiện.`
+        : undefined;
+      setNotice([
+        rankingNotice,
+        scopeNotice,
+        strategyNotice,
+        summary.skippedJobs > 0 ? `Bỏ qua ${summary.skippedJobs} job vượt ngân sách.` : undefined,
+      ].filter(Boolean).join(" "));
       if (summary.failedJobs === summary.totalJobs && summary.totalJobs > 0) {
         setError("Không thể tải dữ liệu cho các thị trường cần quét.");
       } else if (summary.failedJobs > 0) {
