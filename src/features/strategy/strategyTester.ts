@@ -58,6 +58,7 @@ export interface StrategyTesterTrade {
 
 export interface StrategyTesterResult {
   testerId: string;
+  strategyConfigHash: string;
   symbol: string;
   timeframe: string;
   direction: StrategyTesterDirection;
@@ -203,6 +204,17 @@ export function runStrategyTester(
 
   const entryScriptHash = strategyScriptHash(config.entryScript);
   const exitScriptHash = config.exitScript ? strategyScriptHash(config.exitScript) : undefined;
+  const strategyConfigHash = fingerprint({
+    version: 1,
+    direction: config.direction,
+    entryScriptHash,
+    exitScriptHash: exitScriptHash ?? null,
+    tradeCostFraction,
+    slippageFraction,
+    maxBarsInTrade: maxBarsInTrade ?? null,
+    initialEquity,
+    closeOpenPositionAtEnd: config.closeOpenPositionAtEnd ?? true,
+  });
   const dataHash = fingerprint({
     bars: bars.map((bar) => ({
       openTime: bar.openTime,
@@ -223,15 +235,8 @@ export function runStrategyTester(
     version: 1,
     symbol,
     timeframe,
-    direction: config.direction,
-    entryScriptHash,
-    exitScriptHash: exitScriptHash ?? null,
-    tradeCostFraction,
-    slippageFraction,
-    maxBarsInTrade: maxBarsInTrade ?? null,
-    initialEquity,
+    strategyConfigHash,
     testStartCutoff: testStartCutoff ?? null,
-    closeOpenPositionAtEnd: config.closeOpenPositionAtEnd ?? true,
     dataHash,
   });
 
@@ -341,6 +346,7 @@ export function runStrategyTester(
 
   return {
     testerId,
+    strategyConfigHash,
     symbol,
     timeframe,
     direction: config.direction,

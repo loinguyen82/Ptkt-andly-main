@@ -124,8 +124,31 @@ describe("Strategy Tester kernel", () => {
     expect(trade.netReturn).toBeCloseTo(trade.grossReturn - 0.002);
     expect(first.endingEquity).toBeCloseTo(1_000 * (1 + trade.netReturn));
     expect(second.testerId).toBe(first.testerId);
+    expect(second.strategyConfigHash).toBe(first.strategyConfigHash);
     expect(second.dataHash).toBe(first.dataHash);
     expect(second.trades[0].entryEvaluationId).toBe(trade.entryEvaluationId);
+  });
+
+  it("keeps the group-comparison config hash independent of symbol/data identity but sensitive to execution settings", () => {
+    const baseConfig = {
+      symbol: "BTCUSDT",
+      timeframe: "1H",
+      direction: "LONG" as const,
+      entryScript: script("entry", "enter", true),
+      exitScript: script("exit", "exit", true),
+      tradeCostPercentPerSide: 0.04,
+      slippagePercentPerSide: 0.02,
+      maxBarsInTrade: 2,
+      initialEquity: 10_000,
+      closeOpenPositionAtEnd: true,
+    };
+    const btc = runStrategyTester(baseConfig, bars, frames([199], [299]));
+    const eth = runStrategyTester({ ...baseConfig, symbol: "ETHUSDT" }, bars, frames([199], [299]));
+    const higherCost = runStrategyTester({ ...baseConfig, tradeCostPercentPerSide: 0.05 }, bars, frames([199], [299]));
+
+    expect(eth.strategyConfigHash).toBe(btc.strategyConfigHash);
+    expect(eth.testerId).not.toBe(btc.testerId);
+    expect(higherCost.strategyConfigHash).not.toBe(btc.strategyConfigHash);
   });
 
   it("prevents scale-in while a position is open and supports bounded max-bars exits", () => {
