@@ -78,6 +78,18 @@ export function MarketTab({
   );
 }
 
+export interface ScannerTabStrategyEvaluation {
+  scriptId: string;
+  scriptHash: string;
+  evaluationId: string;
+  score: number;
+  coverage: number;
+  context: {
+    candleCutoff: number;
+    snapshotIds: string[];
+  };
+}
+
 export interface ScannerTabResult {
   symbol: string;
   timeframe: string;
@@ -87,6 +99,7 @@ export interface ScannerTabResult {
   distancePercent: number;
   touches: number;
   confirmedReactions: number;
+  strategyEvaluation?: ScannerTabStrategyEvaluation;
 }
 
 export interface ScannerTabProps {
@@ -98,6 +111,15 @@ export interface ScannerTabProps {
   onScan: () => void;
   onCancel: () => void;
   onSelect: (result: ScannerTabResult) => void;
+}
+
+function shortFingerprint(value: string): string {
+  return value.length <= 10 ? value : `${value.slice(0, 8)}…`;
+}
+
+function scannerCutoffLabel(value: number): string {
+  if (!Number.isSafeInteger(value) || value <= 0) return "—";
+  return new Date(value).toISOString().replace(".000Z", "Z");
 }
 
 export function ScannerTab({ results, progress, running, error, notice, onScan, onCancel, onSelect }: ScannerTabProps) {
@@ -145,6 +167,7 @@ export function ScannerTab({ results, progress, running, error, notice, onScan, 
       <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {visibleResults.map((result, index) => {
           const isLong = result.type === "LONG";
+          const strategyEvaluation = result.strategyEvaluation;
           return (
             <button
               type="button"
@@ -169,6 +192,22 @@ export function ScannerTab({ results, progress, running, error, notice, onScan, 
                 <span>Cách giá {result.distancePercent.toFixed(2)}%</span>
                 <span>{result.confirmedReactions} phản ứng · {result.touches} chạm · {qualitativeStrength(result.score)}</span>
               </span>
+              {strategyEvaluation && (
+                <span
+                  aria-label={`Strategy provenance ${strategyEvaluation.scriptId}`}
+                  className="mt-2 block border-t border-[#2b3139] pt-2 text-[9px] text-[#5e6673]"
+                  title={`scriptHash=${strategyEvaluation.scriptHash} · evaluationId=${strategyEvaluation.evaluationId} · candleCutoff=${strategyEvaluation.context.candleCutoff} · snapshots=${strategyEvaluation.context.snapshotIds.join(",")}`}
+                >
+                  <span className="block text-[#848e9c]">
+                    <span className="font-medium text-[#b7bdc6]">{strategyEvaluation.scriptId}</span>
+                    {` · đạt ${(strategyEvaluation.score * 100).toFixed(0)}% · dữ liệu ${(strategyEvaluation.coverage * 100).toFixed(0)}%`}
+                  </span>
+                  <span className="mt-0.5 block font-mono">
+                    script {shortFingerprint(strategyEvaluation.scriptHash)} · eval {shortFingerprint(strategyEvaluation.evaluationId)}
+                  </span>
+                  <span className="mt-0.5 block font-mono">cutoff {scannerCutoffLabel(strategyEvaluation.context.candleCutoff)}</span>
+                </span>
+              )}
             </button>
           );
         })}
