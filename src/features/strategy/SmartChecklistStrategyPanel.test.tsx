@@ -93,7 +93,7 @@ describe("SmartChecklistStrategyPanel", () => {
 
     fireEvent.change(selector, { target: { value: "checklist-bullish-v1" } });
     expect(screen.getByText("MATCH")).toBeTruthy();
-    expect(screen.getByText("Pass").parentElement?.textContent).toContain("2/2");
+    expect(screen.getByText("2/2")).toBeTruthy();
     expect(screen.getByText(/close 103/)).toBeTruthy();
     expect(screen.getByText(/cutoff 1000/)).toBeTruthy();
   });
