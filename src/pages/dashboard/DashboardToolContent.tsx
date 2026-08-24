@@ -4,8 +4,6 @@ import type { SettingsTabProps } from "@/components/SettingsTab";
 import type { MarketTabProps, ScannerTabProps } from "@/features/dashboardTabs";
 import type { MarketNewsTabProps } from "@/features/market-news/MarketNewsTab";
 import type { IchimokuAnalysisSnapshot } from "@/spidertrend-ichimoku/types";
-import type { BinanceFuturesContract } from "@/api/binanceFutures";
-import type { Timeframe } from "@/data/tradingData";
 
 const IchimokuAnalysisPanel = lazy(() => import("@/components/IchimokuAnalysisPanel"));
 const FuturesDemoTab = lazy(() => import("@/components/FuturesDemoTab"));
@@ -14,17 +12,11 @@ const MarketNewsTab = lazy(() => import("@/features/market-news/MarketNewsTab"))
 const MarketTab = lazy(() => import("@/features/dashboardTabs").then((module) => ({ default: module.MarketTab })));
 const ScannerTab = lazy(() => import("@/features/dashboardTabs").then((module) => ({ default: module.ScannerTab })));
 const ScannerStrategySelector = lazy(() => import("@/features/scanner/ScannerStrategySelector"));
-const StrategyTesterPanel = lazy(() => import("@/features/strategy/StrategyTesterPanel"));
 
-export type DashboardToolTabId = "market" | "news" | "scanner" | "strategy" | "futures" | "settings";
+export type DashboardToolTabId = "market" | "news" | "scanner" | "futures" | "settings";
 
 export interface DashboardMarketToolProps extends Omit<MarketTabProps, "children"> {
   ichimokuSnapshot: IchimokuAnalysisSnapshot | null;
-}
-
-export interface DashboardStrategyToolProps {
-  contract: BinanceFuturesContract;
-  defaultTimeframe: Timeframe;
 }
 
 interface DashboardToolContentProps {
@@ -32,7 +24,6 @@ interface DashboardToolContentProps {
   market: DashboardMarketToolProps;
   scanner: ScannerTabProps;
   news: MarketNewsTabProps;
-  strategy: DashboardStrategyToolProps;
   futures: FuturesDemoTabProps;
   settings: SettingsTabProps;
 }
@@ -46,7 +37,6 @@ function renderTool(
   market: DashboardMarketToolProps,
   scanner: ScannerTabProps,
   news: MarketNewsTabProps,
-  strategy: DashboardStrategyToolProps,
   futures: FuturesDemoTabProps,
   settings: SettingsTabProps,
 ): ReactNode {
@@ -76,12 +66,6 @@ function renderTool(
           <ScannerTab {...scanner} />
         </>
       );
-    case "strategy":
-      return (
-        <Suspense fallback={<ToolPanelFallback />}>
-          <StrategyTesterPanel contract={strategy.contract} defaultTimeframe={strategy.defaultTimeframe} />
-        </Suspense>
-      );
     case "news":
       return <MarketNewsTab {...news} />;
     case "futures":
@@ -96,13 +80,12 @@ export default function DashboardToolContent({
   market,
   scanner,
   news,
-  strategy,
   futures,
   settings,
 }: DashboardToolContentProps) {
   return (
     <Suspense fallback={<ToolPanelFallback />}>
-      {renderTool(activeTab, market, scanner, news, strategy, futures, settings)}
+      {renderTool(activeTab, market, scanner, news, futures, settings)}
     </Suspense>
   );
 }
