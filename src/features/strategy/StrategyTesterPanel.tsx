@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
   Play,
@@ -6,10 +6,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { BinanceFuturesContract } from "@/api/binanceFutures";
-import {
-  timeframes,
-  type Timeframe,
-} from "@/data/tradingData";
+import type { Timeframe } from "@/data/tradingData";
 import {
   loadStrategyScriptLibrary,
   STRATEGY_SCRIPT_LIBRARY_EVENT,
@@ -17,25 +14,45 @@ import {
 } from "./strategyScriptLibrary";
 import {
   DEFAULT_STRATEGY_TESTER_BARS,
+  DEFAULT_STRATEGY_TEST_WINDOW_PERCENT,
   MAX_STRATEGY_TESTER_BARS,
   MIN_STRATEGY_TESTER_BARS,
   runHistoricalStrategyTester,
+  STRATEGY_TESTER_TIMEFRAMES,
   type StrategyTesterLoadProgress,
 } from "./strategyTesterLoader";
 import type {
   StrategyTesterConfig,
+  StrategyTesterDirection,
   StrategyTesterResult,
   StrategyTesterTrade,
 } from "./strategyTester";
 import type { StrategyScript } from "./strategyScript";
+import {
+  BUILT_IN_TESTER_STRATEGIES,
+  strategyScriptCompatibleWithFourTabTester,
+} from "./strategyTesterPresets";
 
 interface StrategyTesterPanelProps {
   contract: BinanceFuturesContract;
   defaultTimeframe: Timeframe;
 }
 
-const inputClass = "h-9 w-full rounded-[4px] border border-[#2b3139] bg-[#111318] px-2.5 text-xs text-[#eaecef] outline-none transition-colors focus:border-[#fcd535]";
+interface ResultContext {
+  initialEquity: number;
+  testWindowPercent: number;
+  fullStart: number;
+  testStart: number;
+  end: number;
+  frames: number;
+  skippedUnavailable: number;
+  skippedProtectedIncomplete: number;
+  skippedMtfIncomplete: number;
+}
+
+const inputClass = "h-9 w-full rounded-[4px] border border-[#2b3139] bg-[#111318] px-2.5 text-xs text-[#eaecef] outline-none transition-colors focus:border-[#fcd535] disabled:cursor-not-allowed disabled:opacity-50";
 const selectClass = `${inputClass} appearance-none`;
+const TESTER_PRESET_IDS = new Set(BUILT_IN_TESTER_STRATEGIES.map((script) => script.id));
 
 function formatPercent(value: number, digits = 2): string {
   return `${(value * 100).toFixed(digits)}%`;
@@ -68,11 +85,37 @@ function scriptLabel(entry: StrategyScriptLibraryEntry): string {
   return `${entry.script.name}${entry.source === "BUILT_IN" ? " · hệ thống" : " · đã lưu"}`;
 }
 
+function testerLibraryEntries(): StrategyScriptLibraryEntry[] {
+  const presets = BUILT_IN_TESTER_STRATEGIES.map((script) => ({
+    script,
+    source: "BUILT_IN" as const,
+  }));
+  const saved = loadStrategyScriptLibrary()
+    .filter((entry) => entry.source === "SAVED")
+    .filter(({ script }) => strategyScriptCompatibleWithFourTabTester(script))
+    .filter(({ script }) => !TESTER_PRESET_IDS.has(script.id));
+  return [...presets, ...saved];
+}
+
+function supportedDefaultTimeframe(timeframe: Timeframe): Timeframe {
+  return STRATEGY_TESTER_TIMEFRAMES.includes(timeframe) ? timeframe : "4H";
+}
+
+function defaultEntryId(direction: StrategyTesterDirection): string {
+  return direction === "LONG" ? "tester-route-long-v1" : "tester-route-short-v1";
+}
+
+function defaultExitId(direction: StrategyTesterDirection): string {
+  return direction === "LONG" ? "tester-exit-long-on-short-v1" : "tester-exit-short-on-long-v1";
+}
+
 function tradeStats(result: StrategyTesterResult) {
   const trades = result.trades;
   const wins = trades.filter((trade) => trade.netReturn > 0);
   const losses = trades.filter((trade) => trade.netReturn < 0);
-  const avgReturn = trades.length > 0 ? result.netReturn / trades.length : 0;
+  const avgReturn = trades.length > 0
+    ? trades.reduce((sum, trade) => sum + trade.netReturn, 0) / trades.length
+    : 0;
   const avgWin = wins.length > 0 ? wins.reduce((sum, trade) => sum + trade.netReturn, 0) / wins.length : 0;
   const avgLoss = losses.length > 0 ? losses.reduce((sum, trade) => sum + trade.netReturn, 0) / losses.length : 0;
   const rewardRisk = avgLoss < 0 ? avgWin / Math.abs(avgLoss) : 0;
@@ -187,12 +230,13 @@ function TradeRow({ trade, index }: { trade: StrategyTesterTrade; index: number 
 }
 
 export default function StrategyTesterPanel({ contract, defaultTimeframe }: StrategyTesterPanelProps) {
-  const [library, setLibrary] = useState<StrategyScriptLibraryEntry[]>(() => loadStrategyScriptLibrary());
-  const [timeframe, setTimeframe] = useState<Timeframe>(defaultTimeframe);
-  const [entryScriptId, setEntryScriptId] = useState("");
-  const [exitScriptId, setExitScriptId] = useState("");
-  const [direction, setDirection] = useState<StrategyTesterConfig["direction"]>("LONG");
+  const [library, setLibrary] = useState<StrategyScriptLibraryEntry[]>(testerLibraryEntries);
+  const [timeframe, setTimeframe] = useState<Timeframe>(() => supportedDefaultTimeframe(defaultTimeframe));
+  const [direction, setDirection] = useState<StrategyTesterDirection>("LONG");
+  const [entryScriptId, setEntryScriptId] = useState(defaultEntryId("LONG"));
+  const [exitScriptId, setExitScriptId] = useState(defaultExitId("LONG"));
   const [bars, setBars] = useState(DEFAULT_STRATEGY_TESTER_BARS);
+  const [testWindowPercent, setTestWindowPercent] = useState(DEFAULT_STRATEGY_TEST_WINDOW_PERCENT);
   const [initialEquity, setInitialEquity] = useState(10_000);
   const [tradeCostPercentPerSide, setTradeCostPercentPerSide] = useState(0.04);
   const [slippagePercentPerSide, setSlippagePercentPerSide] = useState(0.02);
@@ -200,60 +244,112 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
   const [closeOpenPositionAtEnd, setCloseOpenPositionAtEnd] = useState(true);
   const [progress, setProgress] = useState<StrategyTesterLoadProgress>();
   const [result, setResult] = useState<StrategyTesterResult>();
-  const [dataRange, setDataRange] = useState<{ start: number; end: number; frames: number }>();
+  const [resultContext, setResultContext] = useState<ResultContext>();
   const [error, setError] = useState<string>();
   const [running, setRunning] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const runAbort = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    const refresh = () => setLibrary(loadStrategyScriptLibrary());
-    window.addEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, refresh);
-    return () => window.removeEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, refresh);
-  }, []);
-
-  useEffect(() => {
-    if (!library.some(({ script }) => script.id === entryScriptId)) {
-      setEntryScriptId(library[0]?.script.id ?? "");
-    }
-    if (exitScriptId && !library.some(({ script }) => script.id === exitScriptId)) {
-      setExitScriptId("");
-    }
-  }, [entryScriptId, exitScriptId, library]);
-
-  useEffect(() => {
-    setTimeframe(defaultTimeframe);
-  }, [defaultTimeframe]);
-
+  const entryEntries = useMemo(
+    () => library.filter(({ script }) => script.entrySide === "BOTH" || script.entrySide === direction),
+    [direction, library],
+  );
   const entryScript = useMemo(
-    () => library.find(({ script }) => script.id === entryScriptId)?.script,
-    [entryScriptId, library],
+    () => entryEntries.find(({ script }) => script.id === entryScriptId)?.script,
+    [entryEntries, entryScriptId],
   );
   const exitScript = useMemo(
     () => exitScriptId ? library.find(({ script }) => script.id === exitScriptId)?.script : undefined,
     [exitScriptId, library],
   );
   const stats = useMemo(() => result ? tradeStats(result) : undefined, [result]);
-  const equity = useMemo(() => result ? buildEquitySeries(result, initialEquity) : [], [initialEquity, result]);
+  const equity = useMemo(
+    () => result ? buildEquitySeries(result, resultContext?.initialEquity ?? initialEquity) : [],
+    [initialEquity, result, resultContext?.initialEquity],
+  );
   const equityPointsValue = useMemo(() => equityPoints(equity, 760, 180), [equity]);
+
+  useEffect(() => {
+    const refresh = () => setLibrary(testerLibraryEntries());
+    window.addEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, refresh);
+    return () => window.removeEventListener(STRATEGY_SCRIPT_LIBRARY_EVENT, refresh);
+  }, []);
+
+  useEffect(() => {
+    const preferred = entryEntries.find(({ script }) => script.id === defaultEntryId(direction))?.script.id;
+    if (!entryEntries.some(({ script }) => script.id === entryScriptId)) {
+      setEntryScriptId(preferred ?? entryEntries[0]?.script.id ?? "");
+    }
+    if (exitScriptId && !library.some(({ script }) => script.id === exitScriptId)) {
+      setExitScriptId(defaultExitId(direction));
+    }
+  }, [direction, entryEntries, entryScriptId, exitScriptId, library]);
+
+  useEffect(() => {
+    setTimeframe(supportedDefaultTimeframe(defaultTimeframe));
+  }, [defaultTimeframe]);
+
+  useEffect(() => {
+    runAbort.current?.abort();
+    setResult(undefined);
+    setResultContext(undefined);
+    setError(undefined);
+    setProgress(undefined);
+  }, [contract.apiSymbol]);
+
+  useEffect(() => () => runAbort.current?.abort(), []);
 
   const reset = () => {
     setResult(undefined);
-    setDataRange(undefined);
+    setResultContext(undefined);
     setError(undefined);
     setProgress(undefined);
   };
 
+  const changeDirection = (next: StrategyTesterDirection) => {
+    setDirection(next);
+    if (TESTER_PRESET_IDS.has(entryScriptId)) setEntryScriptId(defaultEntryId(next));
+    if (!exitScriptId || TESTER_PRESET_IDS.has(exitScriptId)) setExitScriptId(defaultExitId(next));
+    reset();
+  };
+
   const run = async () => {
     if (!entryScript) {
-      setError("Chọn script Entry trước khi chạy.");
+      setError("Chọn Entry script tương thích với Four-Tab trước khi chạy.");
       return;
     }
-    if (direction !== "LONG" && direction !== "SHORT") return;
+    if (!Number.isSafeInteger(bars) || bars < MIN_STRATEGY_TESTER_BARS || bars > MAX_STRATEGY_TESTER_BARS) {
+      setError(`Data depth phải từ ${MIN_STRATEGY_TESTER_BARS} đến ${MAX_STRATEGY_TESTER_BARS} nến.`);
+      return;
+    }
+    if (!Number.isFinite(testWindowPercent) || testWindowPercent < 0 || testWindowPercent > 100) {
+      setError("OOS/test window phải từ 0 đến 100%.");
+      return;
+    }
+    if (!Number.isFinite(initialEquity) || initialEquity <= 0) {
+      setError("Initial equity phải lớn hơn 0.");
+      return;
+    }
+    if (!Number.isFinite(tradeCostPercentPerSide) || !Number.isFinite(slippagePercentPerSide)
+      || tradeCostPercentPerSide < 0 || tradeCostPercentPerSide > 5
+      || slippagePercentPerSide < 0 || slippagePercentPerSide > 5) {
+      setError("Trade cost và slippage phải nằm trong 0–5% mỗi phía.");
+      return;
+    }
+    if (!Number.isSafeInteger(maxBarsInTrade) || maxBarsInTrade < 0 || maxBarsInTrade > 5_000) {
+      setError("Exit sau N nến phải là số nguyên từ 0 đến 5.000.");
+      return;
+    }
+
+    runAbort.current?.abort();
     const controller = new AbortController();
+    runAbort.current = controller;
+    const runInitialEquity = initialEquity;
+    const runTestWindowPercent = testWindowPercent;
     setRunning(true);
     setError(undefined);
     setResult(undefined);
-    setDataRange(undefined);
+    setResultContext(undefined);
     try {
       const runResult = await runHistoricalStrategyTester(
         {
@@ -265,30 +361,41 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
           tradeCostPercentPerSide,
           slippagePercentPerSide,
           maxBarsInTrade: maxBarsInTrade > 0 ? maxBarsInTrade : undefined,
-          initialEquity,
+          initialEquity: runInitialEquity,
           closeOpenPositionAtEnd,
         },
         {
           contract,
           timeframe,
           bars,
+          testWindowPercent: runTestWindowPercent,
           signal: controller.signal,
           onProgress: setProgress,
         },
       );
+      if (controller.signal.aborted) return;
       setResult(runResult.result);
-      setDataRange({
-        start: runResult.data.startCutoff,
+      setResultContext({
+        initialEquity: runInitialEquity,
+        testWindowPercent: runTestWindowPercent,
+        fullStart: runResult.data.startCutoff,
+        testStart: runResult.testStartCutoff,
         end: runResult.data.endCutoff,
         frames: runResult.data.historical.frames.length,
+        skippedUnavailable: runResult.data.historical.diagnostics.skippedUnavailable,
+        skippedProtectedIncomplete: runResult.data.historical.diagnostics.skippedProtectedIncomplete,
+        skippedMtfIncomplete: runResult.data.historical.diagnostics.skippedMtfIncomplete,
       });
     } catch (runError) {
-      if (runError instanceof Error && runError.name === "AbortError") return;
+      if (controller.signal.aborted || (runError instanceof Error && runError.name === "AbortError")) return;
       setError(runError instanceof Error ? runError.message : "Không thể chạy Strategy Tester.");
     } finally {
+      if (runAbort.current === controller) runAbort.current = null;
       setRunning(false);
     }
   };
+
+  const cancel = () => runAbort.current?.abort();
 
   return (
     <section className="ui-panel-enter border-t border-[#2b3139] bg-[#111318]" aria-labelledby="strategy-tester-title">
@@ -298,7 +405,7 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
             <h2 id="strategy-tester-title" className="text-sm font-semibold text-[#eaecef]">Strategy Tester</h2>
             <span className="rounded-[3px] border border-[#2b3139] bg-[#181a20] px-1.5 py-0.5 text-[9px] text-[#5e6673]">protected replay</span>
           </div>
-          <p className="mt-1 text-[10px] text-[#5e6673]">Tái hiện tín hiệu ở nến đã đóng và khớp lệnh tại open nến kế tiếp.</p>
+          <p className="mt-1 text-[10px] text-[#5e6673]">Chỉ dùng nến đã đóng, cắt lower/primary/higher/Daily cùng cutoff và khớp tín hiệu ở open nến kế tiếp.</p>
         </div>
         <div className="flex items-center gap-2">
           {result && (
@@ -317,37 +424,37 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
       <div className="grid gap-3 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-4">
         <label className="block">
           <span className="mb-1.5 block text-[10px] font-medium text-[#848e9c]">Timeframe</span>
-          <select value={timeframe} onChange={(event) => setTimeframe(event.target.value as Timeframe)} className={selectClass}>
-            {timeframes.map((item) => <option key={item} value={item}>{item}</option>)}
+          <select value={timeframe} disabled={running} onChange={(event) => setTimeframe(event.target.value as Timeframe)} className={selectClass}>
+            {STRATEGY_TESTER_TIMEFRAMES.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
         <label className="block">
           <span className="mb-1.5 block text-[10px] font-medium text-[#848e9c]">Data depth · candles</span>
-          <input type="number" min={MIN_STRATEGY_TESTER_BARS} max={MAX_STRATEGY_TESTER_BARS} step={50} value={bars} onChange={(event) => setBars(Number(event.target.value))} className={inputClass} />
+          <input type="number" min={MIN_STRATEGY_TESTER_BARS} max={MAX_STRATEGY_TESTER_BARS} step={50} value={bars} disabled={running} onChange={(event) => setBars(Number(event.target.value))} className={inputClass} />
         </label>
         <label className="block">
           <span className="mb-1.5 block text-[10px] font-medium text-[#848e9c]">Direction</span>
-          <select value={direction} onChange={(event) => setDirection(event.target.value as StrategyTesterConfig["direction"])} className={selectClass}>
+          <select value={direction} disabled={running} onChange={(event) => changeDirection(event.target.value as StrategyTesterDirection)} className={selectClass}>
             <option value="LONG">LONG</option>
             <option value="SHORT">SHORT</option>
           </select>
         </label>
         <label className="block">
           <span className="mb-1.5 block text-[10px] font-medium text-[#848e9c]">Initial equity</span>
-          <input type="number" min={1} step={100} value={initialEquity} onChange={(event) => setInitialEquity(Math.max(1, Number(event.target.value)))} className={inputClass} />
+          <input type="number" min={1} step={100} value={initialEquity} disabled={running} onChange={(event) => setInitialEquity(Number(event.target.value))} className={inputClass} />
         </label>
       </div>
 
       <div className="grid gap-3 border-t border-[#2b3139] p-3 sm:grid-cols-2 sm:p-4">
         <label className="block">
-          <span className="mb-1.5 block text-[10px] font-medium text-[#848e9c]">Entry script</span>
-          <select value={entryScriptId} onChange={(event) => setEntryScriptId(event.target.value)} className={selectClass}>
-            {library.map((entry) => <option key={entry.script.id} value={entry.script.id}>{scriptLabel(entry)}</option>)}
+          <span className="mb-1.5 block text-[10px] font-medium text-[#848e9c]">Entry script · Four-Tab facts</span>
+          <select value={entryScriptId} disabled={running || entryEntries.length === 0} onChange={(event) => setEntryScriptId(event.target.value)} className={selectClass}>
+            {entryEntries.map((entry) => <option key={entry.script.id} value={entry.script.id}>{scriptLabel(entry)}</option>)}
           </select>
         </label>
         <label className="block">
           <span className="mb-1.5 block text-[10px] font-medium text-[#848e9c]">Exit script · tùy chọn</span>
-          <select value={exitScriptId} onChange={(event) => setExitScriptId(event.target.value)} className={selectClass}>
+          <select value={exitScriptId} disabled={running} onChange={(event) => setExitScriptId(event.target.value)} className={selectClass}>
             <option value="">Không dùng script Exit</option>
             {library.map((entry) => <option key={entry.script.id} value={entry.script.id}>{scriptLabel(entry)}</option>)}
           </select>
@@ -367,25 +474,29 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
       )}
 
       <div className="border-t border-[#2b3139] px-3 py-3 sm:px-4">
-        <button type="button" onClick={() => setShowAdvanced((value) => !value)} className="ui-pressable text-[10px] font-medium text-[#848e9c] hover:text-[#eaecef]">
+        <button type="button" onClick={() => setShowAdvanced((value) => !value)} disabled={running} className="ui-pressable text-[10px] font-medium text-[#848e9c] hover:text-[#eaecef] disabled:opacity-40">
           {showAdvanced ? "Ẩn cài đặt nâng cao" : "Cài đặt nâng cao"}
         </button>
         {showAdvanced && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <label className="block">
+              <span className="mb-1.5 block text-[10px] text-[#848e9c]">OOS / test window cuối (%)</span>
+              <input type="number" min={0} max={100} step={5} value={testWindowPercent} disabled={running} onChange={(event) => setTestWindowPercent(Number(event.target.value))} className={inputClass} />
+            </label>
             <label className="block">
               <span className="mb-1.5 block text-[10px] text-[#848e9c]">Trade cost / side (%)</span>
-              <input type="number" min={0} max={5} step={0.01} value={tradeCostPercentPerSide} onChange={(event) => setTradeCostPercentPerSide(Math.max(0, Number(event.target.value)))} className={inputClass} />
+              <input type="number" min={0} max={5} step={0.01} value={tradeCostPercentPerSide} disabled={running} onChange={(event) => setTradeCostPercentPerSide(Number(event.target.value))} className={inputClass} />
             </label>
             <label className="block">
               <span className="mb-1.5 block text-[10px] text-[#848e9c]">Slippage / side (%)</span>
-              <input type="number" min={0} max={5} step={0.01} value={slippagePercentPerSide} onChange={(event) => setSlippagePercentPerSide(Math.max(0, Number(event.target.value)))} className={inputClass} />
+              <input type="number" min={0} max={5} step={0.01} value={slippagePercentPerSide} disabled={running} onChange={(event) => setSlippagePercentPerSide(Number(event.target.value))} className={inputClass} />
             </label>
             <label className="block">
               <span className="mb-1.5 block text-[10px] text-[#848e9c]">Exit sau N nến</span>
-              <input type="number" min={0} max={5000} step={1} value={maxBarsInTrade} onChange={(event) => setMaxBarsInTrade(Math.max(0, Number(event.target.value)))} className={inputClass} />
+              <input type="number" min={0} max={5000} step={1} value={maxBarsInTrade} disabled={running} onChange={(event) => setMaxBarsInTrade(Number(event.target.value))} className={inputClass} />
             </label>
             <label className="flex items-center gap-2 self-end pb-2 text-[10px] text-[#b7bdc6]">
-              <input type="checkbox" checked={closeOpenPositionAtEnd} onChange={(event) => setCloseOpenPositionAtEnd(event.target.checked)} className="h-3.5 w-3.5 accent-[#fcd535]" />
+              <input type="checkbox" checked={closeOpenPositionAtEnd} disabled={running} onChange={(event) => setCloseOpenPositionAtEnd(event.target.checked)} className="h-3.5 w-3.5 accent-[#fcd535]" />
               Đóng lệnh mở ở cuối dữ liệu
             </label>
           </div>
@@ -393,10 +504,15 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
       </div>
 
       <div className="border-t border-[#2b3139] p-3 sm:p-4">
-        <button type="button" onClick={() => void run()} disabled={running || !entryScript || library.length === 0} className="ui-pressable inline-flex h-10 w-full items-center justify-center gap-2 rounded-[4px] bg-[#fcd535] px-4 text-xs font-semibold text-[#181a20] disabled:cursor-not-allowed disabled:opacity-50">
-          {running ? <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
-          {running ? "Đang backtest…" : "Chạy Strategy Tester"}
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => void run()} disabled={running || !entryScript || library.length === 0} className="ui-pressable inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[4px] bg-[#fcd535] px-4 text-xs font-semibold text-[#181a20] disabled:cursor-not-allowed disabled:opacity-50">
+            {running ? <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
+            {running ? "Đang backtest…" : "Chạy Strategy Tester"}
+          </button>
+          {running && (
+            <button type="button" onClick={cancel} className="ui-pressable h-10 rounded-[4px] border border-[#474d57] px-4 text-xs font-medium text-[#b7bdc6] hover:text-[#eaecef]">Hủy</button>
+          )}
+        </div>
 
         {running && progress && (
           <div className="mt-3 border border-[#2b3139] bg-[#0b0e11] p-3" role="status" aria-live="polite">
@@ -412,7 +528,7 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
         {error && <p role="alert" className="ui-alert-enter mt-3 border border-[#522931] bg-[#321d23] px-3 py-2 text-[10px] text-[#f6465d]">{error}</p>}
       </div>
 
-      {result && (
+      {result && resultContext && (
         <div className="border-t border-[#2b3139] bg-[#181a20]">
           <div className="grid grid-cols-2 border-b border-[#2b3139] sm:grid-cols-4 xl:grid-cols-8">
             {[
@@ -437,9 +553,12 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-[#eaecef]">Equity curve</p>
-                  <p className="mt-1 text-[9px] text-[#5e6673]">Compounding theo kết quả từng vị thế.</p>
+                  <p className="mt-1 text-[9px] text-[#5e6673]">Compounding theo kết quả từng vị thế của lần chạy đã khóa cấu hình.</p>
                 </div>
-                {dataRange && <p className="text-right text-[9px] text-[#5e6673]">{formatCutoff(dataRange.start)} → {formatCutoff(dataRange.end)}<br />{dataRange.frames} cutoff đủ dữ liệu</p>}
+                <p className="text-right text-[9px] leading-4 text-[#5e6673]">
+                  Full: {formatCutoff(resultContext.fullStart)} → {formatCutoff(resultContext.end)}<br />
+                  Test: {formatCutoff(resultContext.testStart)} · {resultContext.testWindowPercent}% cuối · {resultContext.frames} protected frames
+                </p>
               </div>
               <div className="mt-3 overflow-hidden rounded-[3px] border border-[#2b3139] bg-[#0b0e11]">
                 {equity.length > 1 ? (
@@ -449,6 +568,13 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
                 ) : (
                   <div className="flex h-44 items-center justify-center text-[10px] text-[#5e6673]">Chưa đủ giao dịch để dựng equity curve.</div>
                 )}
+              </div>
+              <div className="mt-2 text-[9px] leading-4 text-[#5e6673]">
+                <p>Skipped frames · unavailable {resultContext.skippedUnavailable} · protected {resultContext.skippedProtectedIncomplete} · MTF {resultContext.skippedMtfIncomplete}</p>
+                <p className="truncate" title={result.testerId}>testerId · {result.testerId}</p>
+                <p className="truncate" title={result.dataHash}>dataHash · {result.dataHash}</p>
+                <p className="truncate" title={result.entryScriptHash}>entryHash · {result.entryScriptHash}</p>
+                <p className="truncate" title={result.exitScriptHash ?? "none"}>exitHash · {result.exitScriptHash ?? "none"}</p>
               </div>
             </div>
 
@@ -473,7 +599,7 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-[#eaecef]">Trades</p>
-                <p className="mt-1 text-[9px] text-[#5e6673]">Entry/exit đều được giữ theo nguyên tắc next-bar-open.</p>
+                <p className="mt-1 text-[9px] text-[#5e6673]">Entry/exit giữ nguyên next-bar-open; không scale-in và không nới điều kiện khi không có trade.</p>
               </div>
               <button type="button" onClick={() => downloadTradesCsv(result)} className="ui-pressable inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-[#2b3139] px-2.5 text-[10px] text-[#b7bdc6] hover:text-[#eaecef]">
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -497,7 +623,7 @@ export default function StrategyTesterPanel({ contract, defaultTimeframe }: Stra
                 <tbody>
                   {result.trades.length > 0 ? result.trades.map((trade, index) => <TradeRow key={`${trade.signalCutoff}-${trade.entryTime}-${index}`} trade={trade} index={index} />) : (
                     <tr>
-                      <td colSpan={8} className="px-3 py-8 text-center text-[#5e6673]">Không có trade nào trong cửa sổ test.</td>
+                      <td colSpan={8} className="px-3 py-8 text-center text-[#5e6673]">Không có trade trong test window này. Đây là kết quả hợp lệ; Tester không tự nới điều kiện.</td>
                     </tr>
                   )}
                 </tbody>
