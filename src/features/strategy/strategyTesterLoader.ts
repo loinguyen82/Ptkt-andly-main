@@ -19,6 +19,7 @@ import {
   type StrategyTesterConfig,
   type StrategyTesterResult,
 } from "./strategyTester";
+import { recordStrategyTesterSessionRun } from "./strategyTesterSession";
 
 const TIMEFRAME_DURATION_MS: Readonly<Record<Timeframe, number>> = {
   "1M": 60_000,
@@ -289,13 +290,20 @@ export async function runHistoricalStrategyTester(
     testWindowPercent?: number;
   },
 ): Promise<HistoricalStrategyTesterRun> {
-  const data = await loadHistoricalStrategyData(request);
-  const testStartCutoff = testStartFromFrames(data, normalizedTestWindowPercent(request.testWindowPercent));
+  const requestedBars = normalizedBars(request.bars);
+  const testWindowPercent = normalizedTestWindowPercent(request.testWindowPercent);
+  const data = await loadHistoricalStrategyData({ ...request, bars: requestedBars });
+  const testStartCutoff = testStartFromFrames(data, testWindowPercent);
   const result = runStrategyTester({
     ...config,
     symbol: request.contract.apiSymbol,
     timeframe: request.timeframe,
     testStartCutoff,
   }, data.historical.bars, data.historical.frames);
+  recordStrategyTesterSessionRun({
+    result,
+    requestedBars,
+    testWindowPercent,
+  });
   return { data, result, testStartCutoff };
 }
