@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { BinanceFuturesContract } from "@/api/binanceFutures";
 import { contractFromTradingPair, tradingPairs, type Timeframe } from "@/data/tradingData";
 import { useFuturesContracts } from "@/features/market/useFuturesContracts";
+import GroupStrategyVarianceExplorer from "./GroupStrategyVarianceExplorer";
 import StrategyTesterPanel from "./StrategyTesterPanel";
 
 const fallbackContracts = tradingPairs.map(contractFromTradingPair);
@@ -21,7 +22,7 @@ export default function StrategyTesterWorkspace({ onClose }: StrategyTesterWorks
         <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-[#2b3139] bg-[#111318]/95 px-3 py-3 backdrop-blur-xl sm:px-4">
           <div>
             <h1 id="strategy-tester-workspace-title" className="text-sm font-semibold text-[#eaecef]">Strategy Tester · Backtest Workspace</h1>
-            <p className="mt-1 text-[10px] text-[#5e6673]">Chọn market rồi replay chiến lược trên dữ liệu lịch sử đã đóng.</p>
+            <p className="mt-1 text-[10px] text-[#5e6673]">Chọn market rồi replay chiến lược trên dữ liệu lịch sử đã đóng; các run tương thích được gom vào Variance Explorer bên dưới.</p>
           </div>
           <div className="flex items-center gap-2">
             <label className="sr-only" htmlFor="strategy-tester-symbol">Market</label>
@@ -54,7 +55,12 @@ export default function StrategyTesterWorkspace({ onClose }: StrategyTesterWorks
           </div>
         )}
 
-        {liveMetadataReady && <StrategyTesterPanel contract={selectedContract} defaultTimeframe={defaultTimeframe} />}
+        {liveMetadataReady && (
+          <>
+            <StrategyTesterPanel contract={selectedContract} defaultTimeframe={defaultTimeframe} />
+            <GroupStrategyVarianceExplorer />
+          </>
+        )}
       </div>
     </div>
   );
