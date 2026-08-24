@@ -1,5 +1,4 @@
-import { FOUR_TAB_STRATEGY_FACTS } from "./fourTabStrategyFacts";
-import { strategyScriptCompatibleWithFourTabFacts } from "./smartChecklistStrategy";
+import { FOUR_TAB_STRATEGY_FACTS, strategyScriptCompatibleWithFourTabFacts } from "./fourTabStrategyFacts";
 import type { StrategyScript } from "./strategyScript";
 
 export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.freeze([
