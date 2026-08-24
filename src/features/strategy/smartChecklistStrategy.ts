@@ -9,22 +9,15 @@ import {
   marketDataStore,
 } from "@/features/market/market-data-store";
 import {
-  FOUR_TAB_STRATEGY_FACTS,
   fourTabStrategyFacts,
   fourTabStrategySnapshotIds,
+  strategyScriptCompatibleWithFourTabFacts,
 } from "./fourTabStrategyFacts";
 import {
   evaluateStrategyScript,
   type StrategyScript,
   type StrategyScriptEvaluation,
 } from "./strategyScript";
-
-const FOUR_TAB_FACT_NAMES = new Set<string>(Object.values(FOUR_TAB_STRATEGY_FACTS));
-
-export function strategyScriptCompatibleWithFourTabFacts(script: StrategyScript): boolean {
-  return script.conditions.length > 0
-    && script.conditions.every((condition) => FOUR_TAB_FACT_NAMES.has(condition.fact));
-}
 
 export function evaluateFourTabStrategyScript(
   script: StrategyScript,
