@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { StrategyTesterResult } from "./strategyTester";
 import GroupStrategyVarianceExplorer from "./GroupStrategyVarianceExplorer";
 import {
@@ -62,17 +62,19 @@ describe("GroupStrategyVarianceExplorer", () => {
     render(<GroupStrategyVarianceExplorer />);
     expect(screen.getByText(/Chạy Strategy Tester ít nhất một lần/)).toBeTruthy();
 
-    recordStrategyTesterSessionRun({
-      result: result("BTCUSDT", 10, 6, 0.10, 0.08),
-      requestedBars: 300,
-      testWindowPercent: 30,
-      recordedAt: 1,
-    });
-    recordStrategyTesterSessionRun({
-      result: result("ETHUSDT", 5, 2, -0.04, 0.14),
-      requestedBars: 300,
-      testWindowPercent: 30,
-      recordedAt: 2,
+    act(() => {
+      recordStrategyTesterSessionRun({
+        result: result("BTCUSDT", 10, 6, 0.10, 0.08),
+        requestedBars: 300,
+        testWindowPercent: 30,
+        recordedAt: 1,
+      });
+      recordStrategyTesterSessionRun({
+        result: result("ETHUSDT", 5, 2, -0.04, 0.14),
+        requestedBars: 300,
+        testWindowPercent: 30,
+        recordedAt: 2,
+      });
     });
 
     expect(screen.getByText("2 members")).toBeTruthy();
