@@ -69,7 +69,8 @@ test("desktop navigation stays in flow above the workspace", async ({ page }, te
 
   await expect(navigation).toBeVisible();
   await expect(navigation).toHaveCSS("position", "static");
-  await expect(navigation.getByRole("button")).toHaveCount(8);
+  await expect(navigation.getByRole("button")).toHaveCount(9);
+  await expect(navigation.getByRole("button", { name: "Backtest" })).toBeVisible();
 
   const [navigationBox, workspaceBox] = await Promise.all([
     navigation.boundingBox(),
