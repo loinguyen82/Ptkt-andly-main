@@ -10,14 +10,16 @@ import {
 const contract: BinanceFuturesContract = {
   apiSymbol: "BTCUSDT",
   displaySymbol: "BTCUSDT",
+  pair: "BTCUSDT",
   baseAsset: "BTC",
   quoteAsset: "USDT",
+  marginAsset: "USDT",
+  contractType: "PERPETUAL",
+  status: "TRADING",
+  onboardDate: Date.UTC(2020, 0, 1),
   pricePrecision: 2,
   quantityPrecision: 3,
   tickSize: 0.1,
-  stepSize: 0.001,
-  minQty: 0.001,
-  minNotional: 5,
 };
 
 describe("Strategy Tester historical loader guards", () => {
