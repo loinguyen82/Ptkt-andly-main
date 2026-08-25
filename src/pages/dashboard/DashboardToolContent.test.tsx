@@ -184,17 +184,26 @@ beforeEach(() => {
 });
 
 describe("DashboardToolContent", () => {
-  it("routes market data and the Ichimoku snapshot to the market panel", async () => {
+  it("defers the secondary Ichimoku panel until the market disclosure is opened", async () => {
     const props = makeProps();
 
     render(<DashboardToolContent {...props} activeTab="market" />);
 
     expect(await screen.findByTestId("market-panel")).toBeTruthy();
-    expect((await screen.findByTestId("ichimoku-panel")).textContent).toBe("snapshot-forwarded");
+    expect(screen.queryByTestId("ichimoku-panel")).toBeNull();
     expect(screen.queryByTestId("scanner-panel")).toBeNull();
     expect(screen.getByTestId("market-rsi-label").textContent).toBe("balanced");
     expect(props.market.classifyRsi).toHaveBeenCalledWith(55);
     expect(childCalls.market.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ pair: props.market.pair, rsi: 55 }));
+
+    const summary = screen.getByText("Xu hướng nhiều lớp");
+    const details = summary.closest("details");
+    expect(details).not.toBeNull();
+    if (!details) return;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+
+    expect((await screen.findByTestId("ichimoku-panel")).textContent).toBe("snapshot-forwarded");
   });
 
   it("mounts Scanner and forwards scan, cancel, and selection callbacks", async () => {
