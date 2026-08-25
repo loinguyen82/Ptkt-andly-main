@@ -1,7 +1,5 @@
-import { FOUR_TAB_STRATEGY_FACTS } from "./fourTabStrategyFacts";
+import { FOUR_TAB_STRATEGY_FACTS, strategyScriptCompatibleWithFourTabFacts } from "./fourTabStrategyFacts";
 import type { StrategyScript } from "./strategyScript";
-
-const TESTER_FACTS = new Set<string>(Object.values(FOUR_TAB_STRATEGY_FACTS));
 
 export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.freeze([
   {
@@ -63,5 +61,5 @@ export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.free
 ]);
 
 export function strategyScriptCompatibleWithFourTabTester(script: StrategyScript): boolean {
-  return script.conditions.length > 0 && script.conditions.every((condition) => TESTER_FACTS.has(condition.fact));
+  return strategyScriptCompatibleWithFourTabFacts(script);
 }

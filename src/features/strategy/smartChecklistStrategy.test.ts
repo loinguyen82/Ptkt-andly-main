@@ -1,0 +1,138 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type { FourTabAnalysisSnapshot, LevelCluster } from "@/integration/four-tab-snapshot-v2";
+import { createMarketSeriesKey, marketDataStore } from "@/features/market/market-data-store";
+import {
+  FOUR_TAB_STRATEGY_FACTS,
+  fourTabStrategyFacts,
+  fourTabStrategySnapshotIds,
+  strategyScriptCompatibleWithFourTabFacts,
+} from "./fourTabStrategyFacts";
+import { evaluateStrategyScript, type StrategyScript } from "./strategyScript";
+import {
+  evaluateFourTabStrategyScript,
+  matchingClosedMarketClose,
+} from "./smartChecklistStrategy";
+
+function cluster(id: string, low: number, high: number): LevelCluster {
+  return {
+    id,
+    zone: { low, high },
+    members: [],
+    independentSourceCount: 2,
+    strengthScore: 0.8,
+  };
+}
+
+function snapshot(overrides: Partial<FourTabAnalysisSnapshot> = {}): FourTabAnalysisSnapshot {
+  return {
+    snapshotId: "four-tab-snapshot",
+    symbol: "BTC/USDT",
+    primaryTimeframe: "4H",
+    asOfCloseTime: 1_000,
+    engineSnapshotIds: { STRUCTURE: "structure-1", AUTO_FIB: "fib-1" },
+    dataCoverage: {
+      availableTimeframes: ["1H", "4H", "1D"],
+      missingTimeframes: [],
+      sourceCutoffs: { "1H": 900, "4H": 1_000, "1D": 800 },
+      mtfContext: { lowerTiming: "AVAILABLE", higherRegime: "AVAILABLE", counterTrend: false },
+      label: "ĐẦY ĐỦ",
+    },
+    directionStructure: {
+      label: "Bullish",
+      direction: "BULLISH",
+      reason: "BOS confirmed",
+      latestEvent: "BOS_CONFIRMED",
+    },
+    priceMap: {
+      checkpoint: cluster("entry", 100, 101),
+      targetX: cluster("target", 110, 111),
+      invalidation: cluster("stop", 95, 96),
+      obstacleCount: 0,
+    },
+    participationLiquidity: {
+      label: "STRONG",
+      reason: "volume confirms",
+      partial: false,
+      breakoutQuality: "HIGH",
+    },
+    decisionScenario: {
+      state: "CONFIRMED",
+      direction: "BULLISH",
+      confidence: "Khá",
+    },
+    ...overrides,
+  };
+}
+
+function script(fact: string = FOUR_TAB_STRATEGY_FACTS.scenarioDirection): StrategyScript {
+  return {
+    version: 1,
+    id: "saved-four-tab",
+    name: "Saved Four-Tab",
+    mode: "ALL",
+    entrySide: "LONG",
+    timeframePolicy: "PRIMARY",
+    conditions: [{ id: "condition", label: "Bullish", fact, operator: "EQ", value: "BULLISH", required: true }],
+  };
+}
+
+afterEach(() => marketDataStore.reset());
+
+describe("Smart Checklist Strategy parity", () => {
+  it("uses the exact same evaluator, facts and provenance as a direct Four-Tab evaluation", () => {
+    const current = snapshot();
+    const saved = script();
+    const direct = evaluateStrategyScript(
+      saved,
+      fourTabStrategyFacts(current, 103),
+      {
+        symbol: current.symbol,
+        timeframe: current.primaryTimeframe,
+        candleCutoff: current.asOfCloseTime,
+        snapshotIds: fourTabStrategySnapshotIds(current),
+      },
+    );
+    const checklist = evaluateFourTabStrategyScript(saved, current, 103);
+
+    expect(checklist.ready).toBe(true);
+    expect(checklist.evaluationId).toBe(direct.evaluationId);
+    expect(checklist.scriptHash).toBe(direct.scriptHash);
+    expect(checklist.factsHash).toBe(direct.factsHash);
+    expect(checklist.context).toEqual(direct.context);
+  });
+
+  it("rejects Scanner-only facts from the Smart Checklist Four-Tab domain", () => {
+    expect(strategyScriptCompatibleWithFourTabFacts(script("scanner.priceAboveSma"))).toBe(false);
+    expect(() => evaluateFourTabStrategyScript(script("scanner.priceAboveSma"), snapshot(), 103)).toThrow(/outside the protected Four-Tab domain/);
+  });
+
+  it("reads only the exact closed primary candle used by the Four-Tab cutoff", () => {
+    const key = createMarketSeriesKey("BTCUSDT", "4h");
+    marketDataStore.mergeClosed(key, [
+      { openTime: 1, closeTime: 999, open: 100, high: 105, low: 99, close: 102, volume: 10, isClosed: true },
+      { openTime: 2, closeTime: 1_000, open: 102, high: 106, low: 101, close: 103, volume: 11, isClosed: true },
+    ]);
+
+    expect(matchingClosedMarketClose(snapshot())).toBe(103);
+    expect(matchingClosedMarketClose(snapshot({ asOfCloseTime: 1_001 }))).toBeUndefined();
+  });
+
+  it("never substitutes a forming candle for the required closed cutoff", () => {
+    const key = createMarketSeriesKey("BTCUSDT", "4h");
+    marketDataStore.mergeClosed(key, [
+      { openTime: 1, closeTime: 999, open: 100, high: 105, low: 99, close: 102, volume: 10, isClosed: true },
+    ]);
+    marketDataStore.setRunning(key, {
+      openTime: 2,
+      closeTime: 1_000,
+      open: 102,
+      high: 108,
+      low: 101,
+      close: 107,
+      volume: 12,
+      isClosed: false,
+    });
+
+    expect(matchingClosedMarketClose(snapshot())).toBeUndefined();
+  });
+});
