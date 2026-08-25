@@ -64,7 +64,7 @@ function snapshot(overrides: Partial<FourTabAnalysisSnapshot> = {}): FourTabAnal
   };
 }
 
-function script(fact = FOUR_TAB_STRATEGY_FACTS.scenarioDirection): StrategyScript {
+function script(fact: string = FOUR_TAB_STRATEGY_FACTS.scenarioDirection): StrategyScript {
   return {
     version: 1,
     id: "saved-four-tab",
