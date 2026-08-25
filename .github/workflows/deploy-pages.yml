@@ -63,8 +63,26 @@ jobs:
           target="${target%/}"
           echo "Smoke target: $target"
 
-          html="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$target/")"
-          printf '%s' "$html" | grep -Fq '<title>SpiderTrade | Góc nhìn thị trường</title>'
+          expected_title='<title>SpiderTrade | Góc nhìn thị trường</title>'
+          html=''
+          ready=false
+          for attempt in {1..12}; do
+            html="$(curl --fail --silent --show-error --location --max-time 20 "$target/" || true)"
+            if [[ "$html" == *"$expected_title"* ]]; then
+              ready=true
+              echo "Deployment HTML ready on attempt $attempt"
+              break
+            fi
+            echo "Deployment HTML not ready yet (attempt $attempt/12)"
+            sleep 5
+          done
+          if [[ "$ready" != true ]]; then
+            echo "Deployment HTML never reached the expected app shell" >&2
+            printf '%s' "$html" | head -c 600 >&2 || true
+            echo >&2
+            exit 1
+          fi
+
           curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 "$target/manifest.json" >/dev/null
 
           news_file="$(mktemp)"
