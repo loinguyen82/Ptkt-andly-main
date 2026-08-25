@@ -35,6 +35,12 @@ jobs:
       - name: Build production app
         run: npm run build
 
+      - name: Stamp deployment metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > dist/deploy-meta.json
+
       - name: Deploy to Cloudflare Pages
         id: deploy
         uses: cloudflare/wrangler-action@v4
@@ -48,41 +54,35 @@ jobs:
       - name: Smoke test production
         id: smoke
         shell: bash
-        env:
-          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
         run: |
           set -euo pipefail
-          target="${DEPLOYMENT_URL%% *}"
-          if [[ -z "$target" ]]; then
-            echo "Missing Cloudflare deployment URL" >&2
-            exit 1
-          fi
-          if [[ "$target" != http://* && "$target" != https://* ]]; then
-            target="https://$target"
-          fi
-          target="${target%/}"
+          target="https://ptkt-andly.pages.dev"
           echo "Smoke target: $target"
 
-          expected_title='<title>SpiderTrade | Góc nhìn thị trường</title>'
-          html=''
-          ready=false
-          for attempt in {1..12}; do
-            html="$(curl --fail --silent --show-error --location --max-time 20 "$target/" || true)"
-            if [[ "$html" == *"$expected_title"* ]]; then
-              ready=true
-              echo "Deployment HTML ready on attempt $attempt"
+          propagated=false
+          meta=''
+          for attempt in {1..18}; do
+            meta="$(curl --fail --silent --show-error --location --max-time 20 \
+              "$target/deploy-meta.json?smoke=${GITHUB_SHA}" || true)"
+            if [[ "$meta" == *"\"commit\":\"${GITHUB_SHA}\""* ]]; then
+              propagated=true
+              echo "Production commit ready on attempt $attempt"
               break
             fi
-            echo "Deployment HTML not ready yet (attempt $attempt/12)"
+            echo "Production commit not propagated yet (attempt $attempt/18): ${meta:-no-meta}"
             sleep 5
           done
-          if [[ "$ready" != true ]]; then
-            echo "Deployment HTML never reached the expected app shell" >&2
-            printf '%s' "$html" | head -c 600 >&2 || true
-            echo >&2
+          if [[ "$propagated" != true ]]; then
+            echo "Production never served deployment commit ${GITHUB_SHA}" >&2
             exit 1
           fi
 
+          expected_title='<title>SpiderTrade | Góc nhìn thị trường</title>'
+          html="$(curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 "$target/")"
+          if [[ "$html" != *"$expected_title"* ]]; then
+            echo "Production app shell is missing the expected title" >&2
+            exit 1
+          fi
           curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 "$target/manifest.json" >/dev/null
 
           news_file="$(mktemp)"
