@@ -24,6 +24,15 @@ vi.mock("./FourTabAnalysisPanel", () => ({
   default: () => <div data-testid="four-tab-panel">loaded</div>,
 }));
 
+function props() {
+  return {
+    activeTab: "trend" as const,
+    onTabChange: vi.fn(),
+    snapshot: null,
+    timeframe: "4H",
+  };
+}
+
 beforeEach(() => {
   intersectionCallback = undefined;
   disconnect.mockReset();
@@ -38,18 +47,19 @@ afterEach(() => {
 
 describe("VisibleFourTabAnalysisPanel", () => {
   it("does not mount the analysis chunk until its host becomes visible", async () => {
-    render(
-      <VisibleFourTabAnalysisPanel
-        activeTab="trend"
-        onTabChange={vi.fn()}
-        snapshot={null}
-        timeframe="4H"
-      />,
-    );
+    render(<VisibleFourTabAnalysisPanel {...props()} />);
 
     expect(screen.queryByTestId("four-tab-panel")).toBeNull();
     expect(observe).toHaveBeenCalledOnce();
     expect(intersectionCallback).toBeTypeOf("function");
+
+    await act(async () => {
+      intersectionCallback?.([
+        { isIntersecting: false } as IntersectionObserverEntry,
+      ], {} as IntersectionObserver);
+    });
+    expect(screen.queryByTestId("four-tab-panel")).toBeNull();
+    expect(disconnect).not.toHaveBeenCalled();
 
     await act(async () => {
       intersectionCallback?.([
@@ -59,5 +69,14 @@ describe("VisibleFourTabAnalysisPanel", () => {
 
     expect(await screen.findByTestId("four-tab-panel")).toBeTruthy();
     expect(disconnect).toHaveBeenCalled();
+  });
+
+  it("fails open when IntersectionObserver is unavailable", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+
+    render(<VisibleFourTabAnalysisPanel {...props()} />);
+
+    expect(await screen.findByTestId("four-tab-panel")).toBeTruthy();
+    expect(observe).not.toHaveBeenCalled();
   });
 });
