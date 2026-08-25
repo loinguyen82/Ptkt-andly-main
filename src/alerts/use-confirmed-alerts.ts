@@ -5,10 +5,11 @@ import { loadInAppAlerts, saveInAppAlert } from "./alert-storage";
 import { useStrategyScriptAlerts } from "./use-strategy-script-alerts";
 import type { StrategyScriptInAppAlert } from "./strategy-script-alert";
 
-export type DashboardInAppAlert = InAppAlert | StrategyScriptInAppAlert;
+export type DashboardStrategyScriptAlert = StrategyScriptInAppAlert & { confirmedAt: number };
+export type DashboardInAppAlert = InAppAlert | DashboardStrategyScriptAlert;
 
-function alertTimestamp(alert: DashboardInAppAlert): number {
-  return "candleCutoff" in alert ? alert.candleCutoff : alert.confirmedAt;
+function dashboardStrategyAlert(alert: StrategyScriptInAppAlert): DashboardStrategyScriptAlert {
+  return { ...alert, confirmedAt: alert.candleCutoff };
 }
 
 export function useConfirmedAlerts(snapshot: FourTabAnalysisSnapshot | null): readonly DashboardInAppAlert[] {
@@ -28,5 +29,6 @@ export function useConfirmedAlerts(snapshot: FourTabAnalysisSnapshot | null): re
   const scenarioAlerts = alerts.filter(
     (alert) => alert.symbol === snapshot.symbol && alert.timeframe === snapshot.primaryTimeframe,
   );
-  return [...strategyAlerts, ...scenarioAlerts].sort((left, right) => alertTimestamp(right) - alertTimestamp(left));
+  return [...strategyAlerts.map(dashboardStrategyAlert), ...scenarioAlerts]
+    .sort((left, right) => right.confirmedAt - left.confirmedAt);
 }
