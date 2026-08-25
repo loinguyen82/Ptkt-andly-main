@@ -3,6 +3,19 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { sidekickDevApi } from "./vite-sidekick-dev-api";
 
+function vendorChunk(id: string): string | undefined {
+  if (!id.includes("/node_modules/")) return undefined;
+  if (id.includes("/node_modules/lightweight-charts/")) return "charts";
+  if (
+    id.includes("/node_modules/react/")
+    || id.includes("/node_modules/react-dom/")
+    || id.includes("/node_modules/scheduler/")
+  ) return "react-vendor";
+  if (id.includes("/node_modules/@radix-ui/")) return "radix-vendor";
+  if (id.includes("/node_modules/lucide-react/")) return "icons-vendor";
+  return undefined;
+}
+
 export default defineConfig({
   server: {
     host: "::",
@@ -29,9 +42,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          charts: ["lightweight-charts"],
-        },
+        manualChunks: vendorChunk,
       },
     },
   },
