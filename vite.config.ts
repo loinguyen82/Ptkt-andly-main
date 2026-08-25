@@ -63,6 +63,10 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./src/components/LiveSidekickPanel.tsx"),
       },
       {
+        find: "@/components/FourTabAnalysisPanel",
+        replacement: path.resolve(__dirname, "./src/components/VisibleFourTabAnalysisPanel.tsx"),
+      },
+      {
         find: "./dashboard/DashboardToolContent",
         replacement: path.resolve(__dirname, "./src/pages/dashboard/LiveDashboardToolContent.tsx"),
       },
