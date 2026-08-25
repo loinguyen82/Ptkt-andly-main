@@ -22,7 +22,7 @@ Purpose: track useful public TrendSpider capabilities against PTKT/SpiderTrade w
 | End-user Strategy Tester / backtester | IMPLEMENTED | `StrategyTesterWorkspace` exposes bounded historical loading/configuration/results over the protected Four-Tab historical fact producer. Tester preserves live Binance metadata gating, saved entry/exit scripts, direction, bounded depth/window, fees/slippage, OOS cutoff, next-open execution and deterministic provenance | TrendSpider Strategy Tester uses entry/exit scripts with timeframe/depth/direction/trade-cost settings |
 | Backtest anti-lookahead / candle-cutoff parity contract | IMPLEMENTED | Historical production slices every supplied timeframe to the same primary closed-candle cutoff before protected engines run; incomplete protected/MTF inputs emit no frame. Signals execute only on a later bar and the bounded UI/loader retains these invariants | PTKT keeps a stricter closed-candle/next-open contract to avoid future dependency |
 | Group Strategy Tester / multi-symbol batch validation | IMPLEMENTED | Protected per-symbol/timeframe Tester results feed the existing `group-strategy-tester` aggregation. `GroupStrategyVarianceExplorer` records successful runs in bounded in-memory cohorts and ranks robustness without creating a second replay engine | TrendSpider July 2026 Group Strategy Tester / Strategy Variance Explorer |
-| Paper forward-test strategy bots | PARTIAL | Paper Futures engine exists; rule-driven saved-strategy bots with forward-test parity are not confirmed | TrendSpider Strategy Bots |
+| Paper forward-test strategy bots | PARTIAL | `paperStrategyBot.ts` now provides a pure local paper-only saved-Strategy-Script state machine. It arms from an exact closed Four-Tab primary candle, snapshots/hashes entry and optional exit scripts, evaluates only later exact cutoffs, owns only its generated paper position, and executes signals only at the immutable open of the exact next running primary candle. Missed openings are recorded instead of retroactively filled. End-user arm/disarm/sizing UI, persistence and a cloud path that preserves next-open execution semantics are still missing | TrendSpider Strategy Bots |
 | Sidekick chart analysis/chat | IMPLEMENTED | `AUDIT.md` documents Sidekick analysis/chat path and rate limiting | TrendSpider Sidekick AI |
 | Sidekick as agent that creates/runs scanners, alerts, watchlists and backtests | MISSING | Current Sidekick is not confirmed as a typed orchestration layer over these tools | TrendSpider Sidekick AI workflows |
 | Automated chart-pattern recognition | MISSING | No confirmed production pattern engine for cup-and-handle/triangles/wedges/channels/double top-bottom | TrendSpider automated pattern recognition |
@@ -41,11 +41,12 @@ Completed parity milestones:
 3. **DONE** — Smart Checklist loads the same saved Four-Tab Strategy Script semantics and uses the exact closed primary candle at the Four-Tab cutoff.
 4. **DONE** — local in-app Dynamic + Multi-Factor Alerts arm the same saved Four-Tab Strategy Script semantics, fail closed on exact-candle gaps/UNKNOWN data and emit deterministic rising-edge events with replay provenance.
 5. **DONE IN REPO** — persistent alert lifecycle is bounded by calendar expiry with terminal `EXPIRED`, a 30-day default, explicit expiry support and no trigger-count cap. Production Supabase rollout remains an environment/deployment verification item, not a reason to claim backend market execution.
+6. **DONE CORE** — local paper Strategy Bot state machine reuses saved Four-Tab Strategy Script semantics and Tester-style close-signal -> exact-next-open execution without live-price substitution or retroactive fills. End-user controls/persistence remain separate.
 
 Next work:
 
-1. Add nested logical blocks (`AND / OR / NOT`) only when a concrete Scanner/Tester/Alert strategy cannot be expressed safely by flat V1.
-2. Connect saved strategies to paper-only forward-test bots now that Alerts establish the fourth parity consumer.
+1. Finish the paper-only saved-strategy bot product surface: bounded arm/disarm and sizing controls, local persistence/runtime wiring, explicit ownership/history, and no cloud sync until a backend execution contract can preserve exact next-open semantics.
+2. Add nested logical blocks (`AND / OR / NOT`) only when a concrete Scanner/Tester/Alert/Bot strategy cannot be expressed safely by flat V1.
 3. Upgrade Sidekick into a typed orchestrator that can create/run/explain scanners, alerts, backtests and watchlists while deterministic engines remain authoritative.
 4. Add Smart Watchlists and a small, high-quality deterministic chart-pattern set.
 5. Consider a richer no-code script builder, sandboxed custom-indicator API and ML Quant Lab only after replay semantics and out-of-sample validation are trustworthy.
@@ -63,6 +64,8 @@ Next work:
 - Saved Strategy Script Alerts must snapshot the script at arm time, establish a baseline on the exact closed primary candle, never substitute live/forming/adjacent prices, and emit only on a later transition into `READY`.
 - Disarming an alert stops future evaluation state but does not rewrite prior emitted alert history/provenance.
 - Persistent alert expiry is calendar-time lifecycle only: `ACTIVE` and `PAUSED` may become terminal `EXPIRED`; expiry does not imply or substitute a market evaluator, trigger counter or execution engine.
+- Paper Strategy Bots must snapshot/hash saved scripts when armed, baseline without retroactive trading, evaluate only exact closed primary candles and execute entry/exit only at the immutable open of the exact next primary candle. A missed opening must remain missed; live ticker/mark or an adjacent candle must never substitute.
+- A paper bot may close only the position id created and owned by that bot. Manual/external closure is reconciled fail-closed and must not cause the bot to close another paper position.
 - Backtest fact frames must map to an actual closed replay bar. Entry/exit conditions are evaluated at that closed-bar cutoff and may execute only on a later bar; a signal with no later execution bar cannot create a trade.
 - Historical fact production must slice every supplied timeframe to the same primary candle cutoff before any protected engine runs; incomplete protected/MTF snapshots must not emit a frame.
 - Backtests must record data/script/test hashes, never scale into a position unless a future version explicitly models it, and include regression tests against look-ahead leakage.
