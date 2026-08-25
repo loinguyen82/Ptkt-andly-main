@@ -110,7 +110,7 @@ describe("SmartChecklistStrategyPanel", () => {
       target: { value: "checklist-bullish-v1" },
     });
     expect(screen.getByText(/không dùng giá live hoặc candle lân cận/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Bật alert" })).toBeDisabled();
+    expect((screen.getByRole("button", { name: "Bật alert" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText("MATCH")).toBeNull();
   });
 
