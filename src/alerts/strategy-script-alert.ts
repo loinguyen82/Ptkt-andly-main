@@ -1,9 +1,7 @@
 import { fingerprint } from "@/core/fingerprint";
 import type { FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
 import { strategyScriptCompatibleWithFourTabFacts } from "@/features/strategy/fourTabStrategyFacts";
-import {
-  evaluateFourTabStrategyScript,
-} from "@/features/strategy/smartChecklistStrategy";
+import { evaluateFourTabStrategyScript } from "@/features/strategy/smartChecklistStrategy";
 import {
   strategyScriptHash,
   validateStrategyScript,
@@ -208,9 +206,9 @@ export function evaluateArmedStrategyScriptAlert(
     && evaluation.context.candleCutoff > armed.armedAtCutoff
     && evaluation.context.candleCutoff >= previous.lastCandleCutoff;
 
-  const event = risingEdge ? {
+  const event: StrategyScriptInAppAlert | undefined = risingEdge ? {
     id: `strategy-alert-event:${fingerprint({ armedAlertId: armed.id, evaluationId: evaluation.evaluationId })}`,
-    source: "STRATEGY_SCRIPT" as const,
+    source: "STRATEGY_SCRIPT",
     armedAlertId: armed.id,
     scriptId: armed.script.id,
     scriptName: armed.script.name,
@@ -223,7 +221,7 @@ export function evaluateArmedStrategyScriptAlert(
     evaluationId: evaluation.evaluationId,
     snapshotIds: [...evaluation.context.snapshotIds],
     message: `${armed.symbol} ${armed.timeframe} · ${armed.script.name} đã MATCH trên nến đóng.`,
-  } satisfies StrategyScriptInAppAlert : undefined;
+  } : undefined;
 
   return { evaluation, matchState, nextState, event };
 }
@@ -237,7 +235,7 @@ function isArmedAlert(value: unknown): value is ArmedStrategyScriptAlert {
     || typeof alert.symbol !== "string" || !alert.symbol
     || typeof alert.timeframe !== "string" || !alert.timeframe
     || typeof alert.scriptHash !== "string" || !alert.scriptHash
-    || !Number.isSafeInteger(alert.armedAtCutoff) || (alert.armedAtCutoff ?? 0) <= 0
+    || typeof alert.armedAtCutoff !== "number" || !Number.isSafeInteger(alert.armedAtCutoff) || alert.armedAtCutoff <= 0
     || !alert.script || typeof alert.script !== "object"
   ) return false;
   const script = alert.script as StrategyScript;
@@ -254,7 +252,7 @@ function isRuntimeState(value: unknown): value is StrategyScriptAlertRuntimeStat
   return typeof state.alertId === "string" && Boolean(state.alertId)
     && (state.matchState === "READY" || state.matchState === "NOT_READY" || state.matchState === "UNKNOWN")
     && typeof state.lastEvaluationId === "string" && Boolean(state.lastEvaluationId)
-    && Number.isSafeInteger(state.lastCandleCutoff) && (state.lastCandleCutoff ?? 0) > 0;
+    && typeof state.lastCandleCutoff === "number" && Number.isSafeInteger(state.lastCandleCutoff) && state.lastCandleCutoff > 0;
 }
 
 function isAlertEvent(value: unknown): value is StrategyScriptInAppAlert {
@@ -268,7 +266,7 @@ function isAlertEvent(value: unknown): value is StrategyScriptInAppAlert {
     && (event.entrySide === "LONG" || event.entrySide === "SHORT" || event.entrySide === "BOTH")
     && typeof event.symbol === "string" && Boolean(event.symbol)
     && typeof event.timeframe === "string" && Boolean(event.timeframe)
-    && Number.isSafeInteger(event.candleCutoff) && (event.candleCutoff ?? 0) > 0
+    && typeof event.candleCutoff === "number" && Number.isSafeInteger(event.candleCutoff) && event.candleCutoff > 0
     && typeof event.scriptHash === "string" && Boolean(event.scriptHash)
     && typeof event.factsHash === "string" && Boolean(event.factsHash)
     && typeof event.evaluationId === "string" && Boolean(event.evaluationId)
