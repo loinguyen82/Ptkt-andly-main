@@ -105,8 +105,8 @@ export async function onRequest(context: AlertsContext): Promise<Response> {
     const alertId = typeof body.id === "string" && /^[0-9a-f-]{20,80}$/iu.test(body.id) ? body.id : undefined;
     if (context.request.method === "POST") {
       const definition = readDefinition(body.definition);
-      const expiresAt = readExpiry(body.expiresAt, nowMs);
       const workspace = await workspaceId(c, id);
+      const expiresAt = readExpiry(body.expiresAt, Date.now());
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 120) : `${definition.symbol} ${definition.timeframe} alert`;
       const created = await supabase(c, undefined, "/rest/v1/alerts", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: id, workspace_id: workspace, name, definition, status: "ACTIVE", expires_at: expiresAt }) });
       return json({ alert: Array.isArray(created) ? created[0] : created }, 201);
