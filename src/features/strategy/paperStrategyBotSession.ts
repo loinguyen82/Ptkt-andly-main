@@ -1,0 +1,211 @@
+import { timeframes, type Timeframe } from "@/data/tradingData";
+import { strategyScriptHash, validateStrategyScript } from "./strategyScript";
+import type {
+  ArmedPaperStrategyBot,
+  ArmedPaperStrategyBotResult,
+  PaperStrategyBotEvent,
+  PaperStrategyBotRuntimeState,
+} from "./paperStrategyBot";
+
+export const PAPER_STRATEGY_BOT_SESSION_KEY = "spidertrade-paper-strategy-bot-session-v1";
+export const PAPER_STRATEGY_BOT_SESSION_EVENT = "spidertrade:paper-strategy-bot-session";
+const MAX_EVENTS = 100;
+
+interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface PaperStrategyBotSession {
+  version: 1;
+  bot: ArmedPaperStrategyBot;
+  state: PaperStrategyBotRuntimeState;
+  events: PaperStrategyBotEvent[];
+  updatedAt: number;
+  error?: string;
+}
+
+function resolveStorage(storage?: StorageLike): StorageLike | undefined {
+  if (storage) return storage;
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function validTimeframe(value: unknown): value is Timeframe {
+  return typeof value === "string" && timeframes.includes(value as Timeframe);
+}
+
+function validBot(value: unknown): value is ArmedPaperStrategyBot {
+  if (!isRecord(value) || value.version !== 1) return false;
+  const entryScript = value.entryScript;
+  const exitScript = value.exitScript;
+  if (!isRecord(entryScript) || validateStrategyScript(entryScript as never).length > 0) return false;
+  if (exitScript !== undefined && (!isRecord(exitScript) || validateStrategyScript(exitScript as never).length > 0)) return false;
+  if (
+    typeof value.id !== "string"
+    || typeof value.name !== "string"
+    || typeof value.symbol !== "string"
+    || typeof value.apiSymbol !== "string"
+    || !validTimeframe(value.timeframe)
+    || (value.direction !== "LONG" && value.direction !== "SHORT")
+    || (value.marginMode !== "CROSS" && value.marginMode !== "ISOLATED")
+    || typeof value.entryScriptHash !== "string"
+    || typeof value.configHash !== "string"
+    || !Number.isInteger(value.leverage)
+    || typeof value.margin !== "number"
+    || !Number.isFinite(value.margin)
+    || !Number.isSafeInteger(value.armedAtCutoff)
+  ) return false;
+  if (strategyScriptHash(entryScript as never) !== value.entryScriptHash) return false;
+  if (exitScript !== undefined) {
+    if (typeof value.exitScriptHash !== "string" || strategyScriptHash(exitScript as never) !== value.exitScriptHash) return false;
+  } else if (value.exitScriptHash !== undefined) return false;
+  return true;
+}
+
+function validState(value: unknown, bot: ArmedPaperStrategyBot): value is PaperStrategyBotRuntimeState {
+  if (!isRecord(value)) return false;
+  if (value.botId !== bot.id || value.configHash !== bot.configHash || !Number.isSafeInteger(value.lastEvaluatedCutoff)) return false;
+  if (value.positionId !== undefined && typeof value.positionId !== "string") return false;
+  const pending = value.pending;
+  if (pending === undefined) return true;
+  return isRecord(pending)
+    && (pending.kind === "ENTRY" || pending.kind === "EXIT")
+    && Number.isSafeInteger(pending.signalCutoff)
+    && typeof pending.evaluationId === "string"
+    && typeof pending.factsHash === "string"
+    && typeof pending.scriptHash === "string"
+    && Array.isArray(pending.snapshotIds)
+    && pending.snapshotIds.every((item) => typeof item === "string");
+}
+
+function validEvent(value: unknown, bot: ArmedPaperStrategyBot): value is PaperStrategyBotEvent {
+  return isRecord(value)
+    && typeof value.id === "string"
+    && typeof value.type === "string"
+    && value.botId === bot.id
+    && value.configHash === bot.configHash
+    && value.symbol === bot.symbol
+    && value.timeframe === bot.timeframe
+    && value.direction === bot.direction
+    && Number.isSafeInteger(value.signalCutoff)
+    && typeof value.evaluationId === "string"
+    && typeof value.factsHash === "string"
+    && typeof value.scriptHash === "string"
+    && Array.isArray(value.snapshotIds)
+    && value.snapshotIds.every((item) => typeof item === "string");
+}
+
+function parseSession(value: unknown): PaperStrategyBotSession | undefined {
+  if (!isRecord(value) || value.version !== 1 || !validBot(value.bot)) return undefined;
+  if (!validState(value.state, value.bot)) return undefined;
+  const updatedAt = value.updatedAt;
+  if (!Number.isSafeInteger(updatedAt) || updatedAt < 0) return undefined;
+  const events = Array.isArray(value.events)
+    ? value.events.filter((event) => validEvent(event, value.bot)).slice(-MAX_EVENTS)
+    : [];
+  return {
+    version: 1,
+    bot: value.bot,
+    state: value.state,
+    events,
+    updatedAt,
+    ...(typeof value.error === "string" && value.error.trim() ? { error: value.error.trim() } : {}),
+  };
+}
+
+function notify(storage?: StorageLike): void {
+  if (storage || typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(PAPER_STRATEGY_BOT_SESSION_EVENT));
+}
+
+export function loadPaperStrategyBotSession(storage?: StorageLike): PaperStrategyBotSession | undefined {
+  const target = resolveStorage(storage);
+  if (!target) return undefined;
+  try {
+    return parseSession(JSON.parse(target.getItem(PAPER_STRATEGY_BOT_SESSION_KEY) ?? "null"));
+  } catch {
+    return undefined;
+  }
+}
+
+export function savePaperStrategyBotSession(session: PaperStrategyBotSession, storage?: StorageLike): void {
+  const target = resolveStorage(storage);
+  if (!target) return;
+  const valid = parseSession(session);
+  if (!valid) throw new Error("Invalid paper Strategy Bot session");
+  try {
+    target.setItem(PAPER_STRATEGY_BOT_SESSION_KEY, JSON.stringify(valid));
+    notify(storage);
+  } catch {
+    // Persistence is best-effort; the caller can continue with the in-memory render.
+  }
+}
+
+export function clearPaperStrategyBotSession(storage?: StorageLike): void {
+  const target = resolveStorage(storage);
+  if (!target) return;
+  try {
+    target.removeItem(PAPER_STRATEGY_BOT_SESSION_KEY);
+    notify(storage);
+  } catch {
+    // Best-effort cleanup only.
+  }
+}
+
+export function paperStrategyBotSessionFromArm(
+  result: ArmedPaperStrategyBotResult,
+  now = Date.now(),
+): PaperStrategyBotSession {
+  return {
+    version: 1,
+    bot: result.bot,
+    state: result.state,
+    events: [],
+    updatedAt: now,
+  };
+}
+
+export function updatePaperStrategyBotSession(
+  current: PaperStrategyBotSession,
+  state: PaperStrategyBotRuntimeState,
+  event?: PaperStrategyBotEvent,
+  error?: string,
+  now = Date.now(),
+): PaperStrategyBotSession {
+  if (state.botId !== current.bot.id || state.configHash !== current.bot.configHash) {
+    throw new Error("Paper Strategy Bot session update does not match the armed bot");
+  }
+  const events = event
+    ? [...current.events.filter((item) => item.id !== event.id), event].slice(-MAX_EVENTS)
+    : current.events;
+  return {
+    ...current,
+    state,
+    events,
+    updatedAt: now,
+    ...(error?.trim() ? { error: error.trim() } : { error: undefined }),
+  };
+}
+
+export function subscribePaperStrategyBotSession(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const onCustom = () => listener();
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === PAPER_STRATEGY_BOT_SESSION_KEY) listener();
+  };
+  window.addEventListener(PAPER_STRATEGY_BOT_SESSION_EVENT, onCustom);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(PAPER_STRATEGY_BOT_SESSION_EVENT, onCustom);
+    window.removeEventListener("storage", onStorage);
+  };
+}
