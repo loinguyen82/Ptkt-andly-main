@@ -1,9 +1,14 @@
 import { timeframes, type Timeframe } from "@/data/tradingData";
-import { strategyScriptHash, validateStrategyScript } from "./strategyScript";
+import {
+  strategyScriptHash,
+  validateStrategyScript,
+  type StrategyScript,
+} from "./strategyScript";
 import type {
   ArmedPaperStrategyBot,
   ArmedPaperStrategyBotResult,
   PaperStrategyBotEvent,
+  PaperStrategyBotEventType,
   PaperStrategyBotRuntimeState,
 } from "./paperStrategyBot";
 
@@ -43,72 +48,102 @@ function validTimeframe(value: unknown): value is Timeframe {
   return typeof value === "string" && timeframes.includes(value as Timeframe);
 }
 
+function validEventType(value: unknown): value is PaperStrategyBotEventType {
+  return value === "ENTRY_SIGNAL"
+    || value === "EXIT_SIGNAL"
+    || value === "ENTRY_EXECUTED"
+    || value === "EXIT_EXECUTED"
+    || value === "MISSED_NEXT_OPEN"
+    || value === "POSITION_ALREADY_CLOSED"
+    || value === "ORDER_REJECTED";
+}
+
 function validBot(value: unknown): value is ArmedPaperStrategyBot {
   if (!isRecord(value) || value.version !== 1) return false;
   const entryScript = value.entryScript;
   const exitScript = value.exitScript;
-  if (!isRecord(entryScript) || validateStrategyScript(entryScript as never).length > 0) return false;
-  if (exitScript !== undefined && (!isRecord(exitScript) || validateStrategyScript(exitScript as never).length > 0)) return false;
+  if (!isRecord(entryScript) || validateStrategyScript(entryScript as StrategyScript).length > 0) return false;
+  if (exitScript !== undefined && (!isRecord(exitScript) || validateStrategyScript(exitScript as StrategyScript).length > 0)) return false;
   if (
     typeof value.id !== "string"
+    || !value.id.trim()
     || typeof value.name !== "string"
+    || !value.name.trim()
     || typeof value.symbol !== "string"
+    || !value.symbol.trim()
     || typeof value.apiSymbol !== "string"
+    || !value.apiSymbol.trim()
     || !validTimeframe(value.timeframe)
     || (value.direction !== "LONG" && value.direction !== "SHORT")
     || (value.marginMode !== "CROSS" && value.marginMode !== "ISOLATED")
     || typeof value.entryScriptHash !== "string"
     || typeof value.configHash !== "string"
+    || typeof value.leverage !== "number"
     || !Number.isInteger(value.leverage)
+    || value.leverage < 1
+    || value.leverage > 125
     || typeof value.margin !== "number"
     || !Number.isFinite(value.margin)
+    || value.margin <= 0
+    || typeof value.armedAtCutoff !== "number"
     || !Number.isSafeInteger(value.armedAtCutoff)
+    || value.armedAtCutoff <= 0
   ) return false;
-  if (strategyScriptHash(entryScript as never) !== value.entryScriptHash) return false;
+  if (strategyScriptHash(entryScript as StrategyScript) !== value.entryScriptHash) return false;
   if (exitScript !== undefined) {
-    if (typeof value.exitScriptHash !== "string" || strategyScriptHash(exitScript as never) !== value.exitScriptHash) return false;
+    if (typeof value.exitScriptHash !== "string" || strategyScriptHash(exitScript as StrategyScript) !== value.exitScriptHash) return false;
   } else if (value.exitScriptHash !== undefined) return false;
   return true;
 }
 
 function validState(value: unknown, bot: ArmedPaperStrategyBot): value is PaperStrategyBotRuntimeState {
   if (!isRecord(value)) return false;
-  if (value.botId !== bot.id || value.configHash !== bot.configHash || !Number.isSafeInteger(value.lastEvaluatedCutoff)) return false;
+  if (
+    value.botId !== bot.id
+    || value.configHash !== bot.configHash
+    || typeof value.lastEvaluatedCutoff !== "number"
+    || !Number.isSafeInteger(value.lastEvaluatedCutoff)
+    || value.lastEvaluatedCutoff <= 0
+  ) return false;
   if (value.positionId !== undefined && typeof value.positionId !== "string") return false;
   const pending = value.pending;
   if (pending === undefined) return true;
   return isRecord(pending)
     && (pending.kind === "ENTRY" || pending.kind === "EXIT")
+    && typeof pending.signalCutoff === "number"
     && Number.isSafeInteger(pending.signalCutoff)
+    && pending.signalCutoff > 0
     && typeof pending.evaluationId === "string"
     && typeof pending.factsHash === "string"
     && typeof pending.scriptHash === "string"
     && Array.isArray(pending.snapshotIds)
-    && pending.snapshotIds.every((item) => typeof item === "string");
+    && pending.snapshotIds.every((item) => typeof item === "string" && Boolean(item.trim()));
 }
 
 function validEvent(value: unknown, bot: ArmedPaperStrategyBot): value is PaperStrategyBotEvent {
   return isRecord(value)
     && typeof value.id === "string"
-    && typeof value.type === "string"
+    && validEventType(value.type)
     && value.botId === bot.id
     && value.configHash === bot.configHash
     && value.symbol === bot.symbol
     && value.timeframe === bot.timeframe
     && value.direction === bot.direction
+    && typeof value.signalCutoff === "number"
     && Number.isSafeInteger(value.signalCutoff)
+    && value.signalCutoff > 0
     && typeof value.evaluationId === "string"
     && typeof value.factsHash === "string"
     && typeof value.scriptHash === "string"
     && Array.isArray(value.snapshotIds)
-    && value.snapshotIds.every((item) => typeof item === "string");
+    && value.snapshotIds.every((item) => typeof item === "string" && Boolean(item.trim()));
 }
 
 function parseSession(value: unknown): PaperStrategyBotSession | undefined {
   if (!isRecord(value) || value.version !== 1 || !validBot(value.bot)) return undefined;
   if (!validState(value.state, value.bot)) return undefined;
   const updatedAt = value.updatedAt;
-  if (!Number.isSafeInteger(updatedAt) || updatedAt < 0) return undefined;
+  if (typeof updatedAt !== "number" || !Number.isSafeInteger(updatedAt) || updatedAt < 0) return undefined;
   const events = Array.isArray(value.events)
     ? value.events.filter((event) => validEvent(event, value.bot)).slice(-MAX_EVENTS)
     : [];
