@@ -7,6 +7,7 @@ import {
 import {
   createMarketSeriesKey,
   marketDataStore,
+  type MarketSeriesKey,
 } from "@/features/market/market-data-store";
 import {
   fourTabStrategyFacts,
@@ -54,19 +55,22 @@ function binanceApiSymbol(displaySymbol: string): string {
   return displaySymbol.replace(/[^a-z0-9]/giu, "").toUpperCase();
 }
 
+export function fourTabMarketSeriesKey(snapshot: FourTabAnalysisSnapshot): MarketSeriesKey | undefined {
+  const timeframe = appTimeframe(snapshot.primaryTimeframe);
+  const apiSymbol = binanceApiSymbol(snapshot.symbol);
+  if (!timeframe || !apiSymbol) return undefined;
+  return createMarketSeriesKey(apiSymbol, binanceIntervalByTimeframe[timeframe]);
+}
+
 /**
  * Returns only the close from the exact primary candle used by the current
  * Four-Tab snapshot. A live/forming price or a nearby closed candle is never
  * substituted, because that would break parity with historical replay.
  */
 export function matchingClosedMarketClose(snapshot: FourTabAnalysisSnapshot): number | undefined {
-  const timeframe = appTimeframe(snapshot.primaryTimeframe);
-  const apiSymbol = binanceApiSymbol(snapshot.symbol);
-  if (!timeframe || !apiSymbol || !Number.isSafeInteger(snapshot.asOfCloseTime) || snapshot.asOfCloseTime <= 0) {
-    return undefined;
-  }
-
-  const key = createMarketSeriesKey(apiSymbol, binanceIntervalByTimeframe[timeframe]);
+  if (!Number.isSafeInteger(snapshot.asOfCloseTime) || snapshot.asOfCloseTime <= 0) return undefined;
+  const key = fourTabMarketSeriesKey(snapshot);
+  if (!key) return undefined;
   const candle = marketDataStore
     .getSnapshot(key)
     .closed
