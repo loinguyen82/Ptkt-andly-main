@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { binanceIntervalByTimeframe } from "@/data/tradingData";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
 import {
   createMarketSeriesKey,
   marketDataStore,
@@ -11,6 +11,10 @@ import {
 } from "@/features/futures-demo/portfolio-runtime-context";
 import type { FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
 import {
+  currentFourTabRuntimeSnapshot,
+  subscribeFourTabRuntimeSnapshot,
+} from "@/runtime/four-tab-snapshot-bus";
+import {
   evaluatePaperStrategyBotAtClose,
   executePaperStrategyBotPendingAtNextOpen,
 } from "./paperStrategyBot";
@@ -21,11 +25,7 @@ import {
   updatePaperStrategyBotSession,
 } from "./paperStrategyBotSession";
 
-interface PaperStrategyBotRuntimeProps {
-  snapshot: FourTabAnalysisSnapshot | null;
-}
-
-function botSeriesKey(apiSymbol: string, timeframe: FourTabAnalysisSnapshot["primaryTimeframe"]): MarketSeriesKey {
+function botSeriesKey(apiSymbol: string, timeframe: Timeframe): MarketSeriesKey {
   return createMarketSeriesKey(apiSymbol, binanceIntervalByTimeframe[timeframe]);
 }
 
@@ -34,9 +34,14 @@ function sameSnapshotContext(snapshot: FourTabAnalysisSnapshot, symbol: string, 
     && snapshot.primaryTimeframe === timeframe;
 }
 
-export default function PaperStrategyBotRuntime({ snapshot }: PaperStrategyBotRuntimeProps) {
+export default function PaperStrategyBotRuntime() {
   const { account } = usePortfolioRuntime();
   const { runLocalOnlyTransaction } = usePortfolioRuntimeCommands();
+  const snapshot = useSyncExternalStore(
+    subscribeFourTabRuntimeSnapshot,
+    currentFourTabRuntimeSnapshot,
+    () => null,
+  );
   const [sessionRevision, setSessionRevision] = useState(0);
   const session = useMemo(() => {
     void sessionRevision;
