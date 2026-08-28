@@ -35,6 +35,33 @@ jobs:
       - name: Build production app
         run: npm run build
 
+      - name: Ensure Cloudflare production branch
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+
+          response="$(curl --fail-with-body --silent --show-error --request PATCH \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/ptkt-andly" \
+            --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            --header "Content-Type: application/json" \
+            --data '{"production_branch":"main"}')"
+
+          CF_RESPONSE="$response" node - <<'NODE'
+          const payload = JSON.parse(process.env.CF_RESPONSE ?? '{}');
+          if (payload.success !== true) {
+            console.error('Cloudflare rejected the production branch update:', JSON.stringify(payload.errors ?? payload));
+            process.exit(1);
+          }
+          if (payload.result?.production_branch !== 'main') {
+            console.error('Cloudflare Pages production branch is not main:', payload.result?.production_branch ?? 'missing');
+            process.exit(1);
+          }
+          console.log('Cloudflare Pages production branch: main');
+          NODE
+
       - name: Deploy to Cloudflare Pages
         id: deploy
         uses: cloudflare/wrangler-action@v4
