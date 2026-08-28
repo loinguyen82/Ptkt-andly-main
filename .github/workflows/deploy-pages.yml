@@ -65,9 +65,9 @@ jobs:
             printf '%s' "${value%/}"
           }
 
-          target="$(normalize_url "$DEPLOYMENT_URL")"
+          production_target="https://ptkt-andly.pages.dev"
+          deployment_target="$(normalize_url "$DEPLOYMENT_URL" || true)"
           alias_target="$(normalize_url "$DEPLOYMENT_ALIAS_URL" || true)"
-          canonical_target="https://ptkt-andly.pages.dev"
           expected_title='<title>SpiderTrade | Góc nhìn thị trường</title>'
           expected_entry="$(node - <<'NODE'
           const fs = require('node:fs');
@@ -78,23 +78,35 @@ jobs:
           NODE
           )"
 
-          echo "Deployment smoke target: $target"
+          echo "Production smoke target: $production_target"
           echo "Expected build entry: $expected_entry"
 
-          html="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$target/")"
-          if [[ "$html" != *"$expected_title"* ]]; then
-            echo "Deployed app shell is missing the expected title" >&2
+          production_ready=false
+          html=''
+          for attempt in {1..36}; do
+            html="$(curl --fail --silent --show-error --location --max-time 20 \
+              "$production_target/?smoke=${GITHUB_SHA}" || true)"
+            if [[ "$html" == *"$expected_title"* && "$html" == *"$expected_entry"* ]]; then
+              production_ready=true
+              echo "Production serves this build on attempt $attempt"
+              break
+            fi
+            echo "Production has not propagated this build yet (attempt $attempt/36)"
+            sleep 5
+          done
+
+          if [[ "$production_ready" != true ]]; then
+            echo "Production never served the build produced by this run" >&2
             exit 1
           fi
-          if [[ "$html" != *"$expected_entry"* ]]; then
-            echo "Deployment URL is not serving the build produced by this run" >&2
-            exit 1
-          fi
-          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 "$target/manifest.json" >/dev/null
+
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 \
+            "$production_target/manifest.json?smoke=${GITHUB_SHA}" >/dev/null
 
           news_file="$(mktemp)"
+          trap 'rm -f "$news_file"' EXIT
           curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 \
-            "$target/api/market-news?symbol=BTC&smoke=${GITHUB_SHA}" >"$news_file"
+            "$production_target/api/market-news?symbol=BTC&smoke=${GITHUB_SHA}" >"$news_file"
           node - "$news_file" <<'NODE'
           const fs = require('node:fs');
           const file = process.argv[2];
@@ -118,35 +130,21 @@ jobs:
             if (!Array.isArray(article.symbols)) throw new Error('MARKET_NEWS_SMOKE_SYMBOLS');
           }
           NODE
-          rm -f "$news_file"
 
-          if [[ -n "$alias_target" ]]; then
-            echo "Main alias smoke target: $alias_target"
-            alias_ready=false
-            for attempt in {1..24}; do
-              alias_html="$(curl --fail --silent --show-error --location --max-time 20 \
-                "$alias_target/?smoke=${GITHUB_SHA}" || true)"
-              if [[ "$alias_html" == *"$expected_entry"* ]]; then
-                alias_ready=true
-                echo "Main alias serves this build on attempt $attempt"
-                break
-              fi
-              echo "Main alias has not propagated this build yet (attempt $attempt/24)"
-              sleep 5
-            done
-            if [[ "$alias_ready" != true ]]; then
-              echo "Main alias never served this build" >&2
-              exit 1
+          # Preview/deployment hostnames can be protected independently from the
+          # public production hostname. Keep them diagnostic-only; the release
+          # gate is the exact hashed build served to real users above.
+          for diagnostic_target in "$deployment_target" "$alias_target"; do
+            if [[ -z "$diagnostic_target" ]]; then
+              continue
             fi
-          fi
-
-          canonical_html="$(curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 2 --max-time 20 \
-            "$canonical_target/?availability=${GITHUB_SHA}" || true)"
-          if [[ "$canonical_html" == *"$expected_title"* ]]; then
-            echo "Canonical Pages URL is reachable"
-          else
-            echo "Warning: canonical Pages URL did not return the expected app shell; exact deployment and main alias are healthy" >&2
-          fi
+            if curl --fail --silent --show-error --location --max-time 10 \
+              "$diagnostic_target/?availability=${GITHUB_SHA}" >/dev/null; then
+              echo "Diagnostic hostname reachable: $diagnostic_target"
+            else
+              echo "Warning: diagnostic hostname is not publicly reachable: $diagnostic_target" >&2
+            fi
+          done
 
       - name: Report deployment status
         if: ${{ always() }}
