@@ -62,6 +62,39 @@ jobs:
           console.log('Cloudflare Pages production branch: main');
           NODE
 
+      - name: Ensure Market News provider secret
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_VIETAPI_API_KEY: ${{ secrets.VIETAPI_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          list_secrets() {
+            npx --yes wrangler@4 pages secret list --project-name=ptkt-andly 2>&1
+          }
+
+          secrets_output="$(list_secrets)"
+          if printf '%s\n' "$secrets_output" | grep -qE '(^|[^A-Z0-9_])VIETAPI_API_KEY([^A-Z0-9_]|$)'; then
+            echo "Cloudflare Pages secret VIETAPI_API_KEY is configured"
+          else
+            if [[ -z "$GITHUB_VIETAPI_API_KEY" ]]; then
+              echo "::error title=Missing VIETAPI_API_KEY::Cloudflare Pages production has no VIETAPI_API_KEY and the GitHub Actions VIETAPI_API_KEY secret is not configured."
+              exit 1
+            fi
+
+            printf '%s' "$GITHUB_VIETAPI_API_KEY" | \
+              npx --yes wrangler@4 pages secret put VIETAPI_API_KEY --project-name=ptkt-andly >/dev/null
+            echo "Synced VIETAPI_API_KEY to Cloudflare Pages"
+
+            secrets_output="$(list_secrets)"
+            if ! printf '%s\n' "$secrets_output" | grep -qE '(^|[^A-Z0-9_])VIETAPI_API_KEY([^A-Z0-9_]|$)'; then
+              echo "::error title=VIETAPI_API_KEY sync failed::Cloudflare did not report VIETAPI_API_KEY after secret upload."
+              exit 1
+            fi
+          fi
+
       - name: Deploy to Cloudflare Pages
         id: deploy
         uses: cloudflare/wrangler-action@v4
