@@ -21,7 +21,9 @@ export interface TimeframeReactionLevel {
 }
 
 export interface TimeframeReactionLevels {
+  /** Legacy key: nearest qualified support/reaction level below price, not a Long entry signal. */
   long?: TimeframeReactionLevel;
+  /** Legacy key: nearest qualified resistance/reaction level above price, not a Short entry signal. */
   short?: TimeframeReactionLevel;
 }
 
@@ -129,9 +131,9 @@ function clusterStructuralLevels(
       asOfCloseTime,
     }];
   }).sort((left, right) =>
-    right.score - left.score
+    left.distancePercent - right.distancePercent
+    || right.score - left.score
     || right.confirmedReactions - left.confirmedReactions
-    || left.distancePercent - right.distancePercent
     || left.id.localeCompare(right.id),
   )[0];
 }
@@ -195,10 +197,23 @@ function candidateForSide(
       }];
     })
     .sort((left, right) =>
-      right.score - left.score
+      left.distancePercent - right.distancePercent
+      || right.score - left.score
       || right.confirmedReactions - left.confirmedReactions
-      || left.distancePercent - right.distancePercent
       || left.id.localeCompare(right.id),
+    )[0];
+}
+
+export function selectNearestReactionLevel(
+  ...levels: readonly (TimeframeReactionLevel | undefined)[]
+): TimeframeReactionLevel | undefined {
+  return levels
+    .filter((level): level is TimeframeReactionLevel => level !== undefined)
+    .sort((left, right) =>
+      left.distancePercent - right.distancePercent
+      || right.score - left.score
+      || right.confirmedReactions - left.confirmedReactions
+      || left.sourceObjectId.localeCompare(right.sourceObjectId),
     )[0];
 }
 
@@ -242,7 +257,7 @@ export function analyzeTimeframeReactionLevels(input: {
   const trendlineLevels = selectTimeframeReactionLevels(output, currentPrice, input.tickSize, MIN_REACTION_SCORE, asOfCloseTime!);
   const structuralLevels = analyzeStructuralReactionLevels(closedCandles, input.tickSize);
   return {
-    short: trendlineLevels.short ?? structuralLevels.short,
-    long: trendlineLevels.long ?? structuralLevels.long,
+    short: selectNearestReactionLevel(trendlineLevels.short, structuralLevels.short),
+    long: selectNearestReactionLevel(trendlineLevels.long, structuralLevels.long),
   };
 }
