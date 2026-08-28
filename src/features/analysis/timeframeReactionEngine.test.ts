@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { BinanceFuturesKline } from "@/api/binanceFutures";
 import type { EngineOutput, Trendline, TrendlineSide } from "@/spidertrend-auto-trendline";
-import { analyzeStructuralReactionLevels, selectTimeframeReactionLevels } from "./timeframeReactionEngine";
+import {
+  analyzeStructuralReactionLevels,
+  selectNearestReactionLevel,
+  selectTimeframeReactionLevels,
+  type TimeframeReactionLevel,
+} from "./timeframeReactionEngine";
 
 const line = (id: string, side: TrendlineSide, price: number, score: number, reactions = 2): Trendline => ({
   id,
@@ -72,6 +77,25 @@ const output = (lines: readonly Trendline[]): EngineOutput => ({
   },
 });
 
+function reactionLevel(
+  price: number,
+  distancePercent: number,
+  score: number,
+  sourceKind: "TRENDLINE" | "STRUCTURE",
+  sourceObjectId: string,
+): TimeframeReactionLevel {
+  return {
+    price,
+    distancePercent,
+    score,
+    touches: 2,
+    confirmedReactions: 2,
+    sourceKind,
+    sourceObjectId,
+    asOfCloseTime: 1_000,
+  };
+}
+
 describe("timeframe reaction engine", () => {
   it("builds independent confirmed reaction clusters from closed timeframe candles", () => {
     const candles: BinanceFuturesKline[] = Array.from({ length: 40 }, (_, index) => ({
@@ -102,10 +126,10 @@ describe("timeframe reaction engine", () => {
     });
   });
 
-  it("returns a red short level above price and a green long level below price", () => {
+  it("returns resistance above price and support below price", () => {
     const levels = selectTimeframeReactionLevels(output([
-      line("short", "UPPER", 5_000.04, 78),
-      line("long", "LOWER", 4_800.04, 74),
+      line("resistance", "UPPER", 5_000.04, 78),
+      line("support", "LOWER", 4_800.04, 74),
     ]), 4_900, 0.1, 60, 1_700_000_000_000);
 
     expect(levels.short).toMatchObject({
@@ -113,7 +137,7 @@ describe("timeframe reaction engine", () => {
       score: 78,
       confirmedReactions: 2,
       sourceKind: "TRENDLINE",
-      sourceObjectId: "trendline:15M:short",
+      sourceObjectId: "trendline:15M:resistance",
       asOfCloseTime: 1_700_000_000_000,
     });
     expect(levels.long).toMatchObject({
@@ -121,27 +145,55 @@ describe("timeframe reaction engine", () => {
       score: 74,
       confirmedReactions: 2,
       sourceKind: "TRENDLINE",
-      sourceObjectId: "trendline:15M:long",
+      sourceObjectId: "trendline:15M:support",
       asOfCloseTime: 1_700_000_000_000,
     });
   });
 
+  it("prefers the nearest qualified level over a farther higher-score trendline", () => {
+    const levels = selectTimeframeReactionLevels(output([
+      line("far-resistance", "UPPER", 5_300, 99, 4),
+      line("near-resistance", "UPPER", 4_950, 61, 1),
+      line("far-support", "LOWER", 4_400, 98, 4),
+      line("near-support", "LOWER", 4_850, 62, 1),
+    ]), 4_900, 0.1, 60, 1_700_000_000_000);
+
+    expect(levels.short?.sourceObjectId).toBe("trendline:15M:near-resistance");
+    expect(levels.short?.price).toBe(4_950);
+    expect(levels.long?.sourceObjectId).toBe("trendline:15M:near-support");
+    expect(levels.long?.price).toBe(4_850);
+  });
+
+  it("chooses the nearest qualified source instead of always preferring trendline over structure", () => {
+    const fartherTrendline = reactionLevel(5_300, 8.16, 95, "TRENDLINE", "trendline:15M:far");
+    const nearerStructure = reactionLevel(4_980, 1.63, 72, "STRUCTURE", "structure-reaction:UPPER:4980");
+
+    expect(selectNearestReactionLevel(fartherTrendline, nearerStructure)).toBe(nearerStructure);
+  });
+
+  it("uses score as a tie-breaker only when qualified levels are equally near", () => {
+    const lowerScore = reactionLevel(4_980, 1.5, 70, "STRUCTURE", "structure-reaction:UPPER:4980");
+    const higherScore = reactionLevel(4_980, 1.5, 88, "TRENDLINE", "trendline:15M:4980");
+
+    expect(selectNearestReactionLevel(lowerScore, higherScore)).toBe(higherScore);
+  });
+
   it("keeps the legacy selector call valid without inventing a candle cutoff", () => {
     const levels = selectTimeframeReactionLevels(output([
-      line("short", "UPPER", 5_000, 78),
+      line("resistance", "UPPER", 5_000, 78),
     ]), 4_900, 0.1);
 
     expect(levels.short).toMatchObject({
       sourceKind: "TRENDLINE",
-      sourceObjectId: "trendline:15M:short",
+      sourceObjectId: "trendline:15M:resistance",
     });
     expect(levels.short).not.toHaveProperty("asOfCloseTime");
   });
 
   it("does not publish weak, unconfirmed, or directionally invalid levels", () => {
     const levels = selectTimeframeReactionLevels(output([
-      line("weak-short", "UPPER", 5_000, 59),
-      line("unconfirmed-long", "LOWER", 4_800, 90, 0),
+      line("weak-resistance", "UPPER", 5_000, 59),
+      line("unconfirmed-support", "LOWER", 4_800, 90, 0),
       line("upper-below-price", "UPPER", 4_700, 95),
     ]), 4_900, 0.1);
 
