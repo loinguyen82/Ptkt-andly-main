@@ -1,0 +1,93 @@
+/*
+ * Runtime-safe UI performance overrides.
+ *
+ * Keep market data, WebSockets, candle publication and deterministic engines
+ * untouched. This layer only removes continuous decorative paint/compositor
+ * work that competes with the chart on lower-power/mobile devices.
+ */
+
+/* The moving chart sheen repaints over the largest surface in the app forever.
+ * It has no state/analysis meaning, so keep the chart visually static instead.
+ */
+.ui-chart-frame::after {
+  display: none;
+  animation: none;
+}
+
+/* `translateZ(0)` on every pressable can promote a large number of controls to
+ * compositor layers. Preserve interaction feedback without forcing promotion.
+ */
+.ui-pressable {
+  transform: none;
+}
+
+.ui-pressable:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-pressable:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+/* Avoid animating expensive shadow/transform properties for generic surfaces.
+ * Border/background feedback remains enough to communicate hover state.
+ */
+.ui-motion-surface {
+  transition:
+    border-color var(--motion-fast) var(--motion-ease-soft),
+    background-color var(--motion-fast) var(--motion-ease-soft);
+}
+
+.ui-motion-surface:hover {
+  box-shadow: none;
+}
+
+/* Touch devices are where chart + overlays are most likely to contend for a
+ * small GPU budget. Remove non-functional motion while leaving status colors,
+ * labels and engine output intact.
+ */
+@media (hover: none), (pointer: coarse) {
+  .ui-app-shell,
+  .ui-app-screen-enter,
+  .ui-header-motion,
+  .ui-chart-frame,
+  .ui-chart-toolbar,
+  .ui-workspace-surface,
+  .ui-live-ping,
+  .ui-value-update,
+  .ui-pop-in,
+  .ui-panel-enter,
+  .ui-alert-enter,
+  .ui-stagger-item,
+  .ui-tab-indicator,
+  .ui-bottom-nav-enter,
+  .ui-bottom-nav-icon-active,
+  .ui-soft-pulse,
+  .sidekick-path-step,
+  .sidekick-current-node,
+  .ui-shimmer {
+    animation: none;
+  }
+
+  .ui-stagger-item,
+  .ui-panel-enter,
+  .ui-alert-enter,
+  .ui-value-update,
+  .ui-pop-in,
+  .sidekick-path-step {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Let the browser skip layout/paint for long workspace content while it is far
+ * outside the viewport. This does not unmount React or pause any runtime.
+ */
+@supports (content-visibility: auto) {
+  .ui-workspace-surface {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 720px;
+  }
+}
