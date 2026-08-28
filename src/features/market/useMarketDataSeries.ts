@@ -22,17 +22,38 @@ export interface MarketDataSeriesRequest {
   limit: number;
 }
 
+type MarketDataGroupRevisionMode = "store" | "closed-data";
+
 interface UseMarketDataSeriesGroupOptions {
   refreshIntervalMs?: number;
   enabled?: boolean;
   /** Re-render subscribers for forming-candle updates when true. */
   includeRunning?: boolean;
+  /**
+   * `closed-data` ignores refresh/status metadata churn once candles exist and
+   * re-renders only when the exact closed OHLCV/finality input changes.
+   */
+  revisionMode?: MarketDataGroupRevisionMode;
 }
 
 function currentVisibility() {
   return typeof document !== "undefined" && document.visibilityState === "hidden"
     ? "hidden" as const
     : "visible" as const;
+}
+
+function closedDataRevision(snapshot: MarketSeriesSnapshot): string {
+  if (snapshot.closed.length === 0) return `empty:${snapshot.status}`;
+  return snapshot.closed.map((candle) => [
+    candle.openTime,
+    candle.closeTime,
+    candle.open,
+    candle.high,
+    candle.low,
+    candle.close,
+    candle.volume,
+    candle.isClosed === true ? 1 : candle.isClosed === false ? 0 : "",
+  ].join(",")).join(";");
 }
 
 export function useMarketDataSeries(
@@ -118,7 +139,12 @@ export function useMarketDataSeriesGroup(
   requests: readonly MarketDataSeriesRequest[],
   options: UseMarketDataSeriesGroupOptions = {},
 ): readonly MarketSeriesSnapshot[] {
-  const { refreshIntervalMs, enabled = true, includeRunning = true } = options;
+  const {
+    refreshIntervalMs,
+    enabled = true,
+    includeRunning = true,
+    revisionMode = "store",
+  } = options;
   const keys = useMemo(() => requests.map((request) => createMarketSeriesKey(request.apiSymbol, request.interval)), [requests]);
   const uniqueKeys = useMemo(
     () => [...new Map(keys.map((key) => [key.id, key])).values()],
@@ -136,10 +162,11 @@ export function useMarketDataSeriesGroup(
     () => uniqueKeys
       .map((key) => {
         const snapshot = marketDataStore.getSnapshot(key);
+        if (revisionMode === "closed-data") return closedDataRevision(snapshot);
         return includeRunning ? snapshot.revision : snapshot.historyRevision;
       })
       .join("|"),
-    [includeRunning, uniqueKeys],
+    [includeRunning, revisionMode, uniqueKeys],
   );
   const revision = useSyncExternalStore(subscribe, getRevision, getRevision);
 

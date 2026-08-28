@@ -32,6 +32,9 @@ export function useTimeframeReactionLevels(
   const series = useMarketDataSeriesGroup(requests, {
     refreshIntervalMs: REACTION_REFRESH_INTERVAL_MS,
     includeRunning: false,
+    // Freshness requests keep running every minute, but a metadata-only
+    // refresh must not make the dashboard or reaction engine render again.
+    revisionMode: "closed-data",
   });
 
   return useMemo(() => {

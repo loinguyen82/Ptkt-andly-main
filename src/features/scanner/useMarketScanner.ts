@@ -21,6 +21,10 @@ import {
 
 export type { ScannerResult } from "./marketScanner";
 
+const SCANNER_PROGRESS_RENDER_STEP = 4;
+const SCANNER_UI_CONCURRENCY = 2;
+const SCANNER_VISIBLE_RESULT_LIMIT = 50;
+
 function loadPersistedScannerStrategy(): StrategyScript | undefined {
   return resolveSelectedScannerStrategy(loadStrategyScriptLibrary(), loadSelectedScannerStrategyId());
 }
@@ -34,6 +38,7 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
   const [persistedStrategy, setPersistedStrategy] = useState<StrategyScript | undefined>(() => strategyScript ? undefined : loadPersistedScannerStrategy());
   const abortRef = useRef<AbortController | null>(null);
   const cacheRef = useRef(new MarketScannerCache());
+  const publishedProgressRef = useRef(0);
   const activeStrategy = strategyScript ?? persistedStrategy;
   const strategyKey = activeStrategy ? strategyScriptHash(activeStrategy) : "none";
   const strategyName = activeStrategy?.name;
@@ -52,6 +57,7 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
   useEffect(() => {
     abortRef.current?.abort();
     abortRef.current = null;
+    publishedProgressRef.current = 0;
     setResults([]);
     setProgress(0);
     setRunning(false);
@@ -69,6 +75,7 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
     if (abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
+    publishedProgressRef.current = 0;
     setRunning(true);
     setProgress(0);
     setError(undefined);
@@ -90,16 +97,25 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
         maxContracts: MARKET_SCANNER_MAX_CONTRACTS,
         maxJobs: MARKET_SCANNER_MAX_JOBS,
         scanTimeframes: requestedTimeframe ? [requestedTimeframe] : DEFAULT_SCANNER_TIMEFRAMES,
-        concurrency: 4,
-        resultLimit: 100,
+        // Keep the exact scan scope/engine logic, but avoid four CPU-heavy
+        // analyses completing in the same main-thread burst on mobile devices.
+        concurrency: SCANNER_UI_CONCURRENCY,
+        // The engine still evaluates every scheduled job. Only the final DOM
+        // list is capped so large scans do not mount 100 result cards at once.
+        resultLimit: SCANNER_VISIBLE_RESULT_LIMIT,
         cache: cacheRef.current,
         strategyScript: activeStrategy,
         onProgress: (nextProgress) => {
-          if (!controller.signal.aborted) setProgress(nextProgress);
+          if (controller.signal.aborted) return;
+          const publishedProgress = publishedProgressRef.current;
+          if (nextProgress < 100 && nextProgress - publishedProgress < SCANNER_PROGRESS_RENDER_STEP) return;
+          publishedProgressRef.current = nextProgress;
+          setProgress(nextProgress);
         },
       });
       if (controller.signal.aborted) return;
       setResults(summary.results);
+      publishedProgressRef.current = 100;
       setProgress(100);
       const scopeNotice = `Đã quét tối đa ${MARKET_SCANNER_MAX_CONTRACTS} hợp đồng USDT trên ${requestedTimeframe ? "1" : DEFAULT_SCANNER_TIMEFRAMES.length} khung thời gian.`;
       const strategyNotice = activeStrategy

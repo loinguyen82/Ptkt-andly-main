@@ -14,10 +14,13 @@ export const DEFAULT_TRENDLINE_UI_SETTINGS: TrendlineUiSettings = {
   primaryLineCount: 6,
   supplementalLines: true,
   nearTouchAtrFactor: 0.15,
-  pulseEnabled: true,
+  // The 80ms canvas pulse is decorative only. Keep it opt-in so trendline
+  // geometry/engine output remains identical without continuous chart work.
+  pulseEnabled: false,
 };
 
-const STORAGE_KEY = "ptkt-trendline-settings";
+const STORAGE_KEY = "ptkt-trendline-settings-v2";
+const LEGACY_STORAGE_KEY = "ptkt-trendline-settings";
 
 function recordValue(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -63,7 +66,18 @@ export function loadTrendlineUiSettings(): TrendlineUiSettings {
   if (typeof window === "undefined") return { ...DEFAULT_TRENDLINE_UI_SETTINGS };
   try {
     const serialized = window.localStorage.getItem(STORAGE_KEY);
-    return normalizeTrendlineUiSettings(serialized === null ? undefined : JSON.parse(serialized));
+    if (serialized !== null) return normalizeTrendlineUiSettings(JSON.parse(serialized));
+
+    const legacySerialized = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacySerialized === null) return { ...DEFAULT_TRENDLINE_UI_SETTINGS };
+
+    // V1 enabled the 80ms decorative pulse by default, so a stored `true`
+    // usually was not an explicit user choice. Preserve every analysis/view
+    // preference while migrating the pulse to the new opt-in default.
+    return {
+      ...normalizeTrendlineUiSettings(JSON.parse(legacySerialized)),
+      pulseEnabled: false,
+    };
   } catch {
     return { ...DEFAULT_TRENDLINE_UI_SETTINGS };
   }
