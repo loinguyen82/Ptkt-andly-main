@@ -104,17 +104,18 @@ function boundedInteger(value: number | undefined, fallback: number, maximum: nu
 
 /**
  * Scanner execution is limited to USDT-margined perpetuals. The all-ticker
- * response ranks the list by current liquidity; when it is unavailable, the
- * oldest contracts form a deterministic fallback rather than an arbitrary map.
+ * response ranks the complete eligible universe by current liquidity; callers
+ * may optionally take only the first N symbols. Keeping ranking separate from
+ * the per-batch execution budget lets the UI scan every contract without ever
+ * launching an unbounded request burst.
  */
 export function rankScannerContracts(
   contracts: readonly BinanceFuturesContract[],
   tickers: readonly BinanceFuturesTicker[] = [],
-  maximum = MARKET_SCANNER_MAX_CONTRACTS,
+  maximum = Number.POSITIVE_INFINITY,
 ): BinanceFuturesContract[] {
   const volumeBySymbol = new Map(tickers.map((ticker) => [ticker.apiSymbol, ticker.quoteVolume]));
-  const limit = boundedInteger(maximum, MARKET_SCANNER_MAX_CONTRACTS, MARKET_SCANNER_MAX_CONTRACTS);
-  return contracts
+  const eligible = contracts
     .filter((contract) => contract.quoteAsset === "USDT" && contract.marginAsset === "USDT")
     .slice()
     .sort((left, right) => {
@@ -127,8 +128,9 @@ export function rankScannerContracts(
       const leftOnboard = left.onboardDate > 0 ? left.onboardDate : Number.MAX_SAFE_INTEGER;
       const rightOnboard = right.onboardDate > 0 ? right.onboardDate : Number.MAX_SAFE_INTEGER;
       return leftOnboard - rightOnboard || left.apiSymbol.localeCompare(right.apiSymbol);
-    })
-    .slice(0, limit);
+    });
+  const requestedLimit = Number.isFinite(maximum) ? Math.max(0, Math.trunc(maximum)) : eligible.length;
+  return eligible.slice(0, Math.min(eligible.length, requestedLimit));
 }
 
 const maximumDistanceByTimeframe: Record<Timeframe, number> = {
