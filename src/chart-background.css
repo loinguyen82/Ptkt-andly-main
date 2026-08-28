@@ -32,3 +32,68 @@
 .ui-chart-frame canvas {
   mix-blend-mode: normal;
 }
+
+/* Mirror the two reaction levels from the selected timeframe into the chart.
+   They stay visible even when the actual price sits outside the current scale. */
+.ptkt-reaction-chart-overlay {
+  position: absolute !important;
+  z-index: 12 !important;
+  top: 12px;
+  right: 94px;
+  display: grid;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.ptkt-reaction-chart-overlay[hidden] {
+  display: none;
+}
+
+.ptkt-reaction-chart-badge {
+  display: flex;
+  min-width: 118px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid rgb(43 49 57 / 0.95);
+  border-radius: 4px;
+  background: rgb(24 26 32 / 0.92);
+  padding: 4px 7px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
+  font-size: 9px;
+  line-height: 1.1;
+  backdrop-filter: blur(4px);
+}
+
+.ptkt-reaction-chart-badge__name {
+  color: #b7bdc6;
+  font-weight: 600;
+}
+
+.ptkt-reaction-chart-badge__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ptkt-reaction-chart-badge--short .ptkt-reaction-chart-badge__value {
+  color: #f6465d;
+}
+
+.ptkt-reaction-chart-badge--long .ptkt-reaction-chart-badge__value {
+  color: #0ecb81;
+}
+
+@media (max-width: 520px) {
+  .ptkt-reaction-chart-overlay {
+    top: 44px;
+    right: 88px;
+  }
+
+  .ptkt-reaction-chart-badge {
+    min-width: 104px;
+    gap: 7px;
+    padding: 3px 6px;
+  }
+}
