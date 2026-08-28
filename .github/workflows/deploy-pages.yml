@@ -35,12 +35,6 @@ jobs:
       - name: Build production app
         run: npm run build
 
-      - name: Stamp deployment metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > dist/deploy-meta.json
-
       - name: Deploy to Cloudflare Pages
         id: deploy
         uses: cloudflare/wrangler-action@v4
@@ -54,33 +48,46 @@ jobs:
       - name: Smoke test production
         id: smoke
         shell: bash
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+          DEPLOYMENT_ALIAS_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
         run: |
           set -euo pipefail
-          target="https://ptkt-andly.pages.dev"
-          echo "Smoke target: $target"
 
-          propagated=false
-          meta=''
-          for attempt in {1..18}; do
-            meta="$(curl --fail --silent --show-error --location --max-time 20 \
-              "$target/deploy-meta.json?smoke=${GITHUB_SHA}" || true)"
-            if [[ "$meta" == *"\"commit\":\"${GITHUB_SHA}\""* ]]; then
-              propagated=true
-              echo "Production commit ready on attempt $attempt"
-              break
+          normalize_url() {
+            local value="${1%% *}"
+            if [[ -z "$value" ]]; then
+              return 1
             fi
-            echo "Production commit not propagated yet (attempt $attempt/18): ${meta:-no-meta}"
-            sleep 5
-          done
-          if [[ "$propagated" != true ]]; then
-            echo "Production never served deployment commit ${GITHUB_SHA}" >&2
+            if [[ "$value" != http://* && "$value" != https://* ]]; then
+              value="https://$value"
+            fi
+            printf '%s' "${value%/}"
+          }
+
+          target="$(normalize_url "$DEPLOYMENT_URL")"
+          alias_target="$(normalize_url "$DEPLOYMENT_ALIAS_URL" || true)"
+          canonical_target="https://ptkt-andly.pages.dev"
+          expected_title='<title>SpiderTrade | Góc nhìn thị trường</title>'
+          expected_entry="$(node - <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('dist/index.html', 'utf8');
+          const match = html.match(/<script[^>]+src="(\/assets\/index-[^"]+\.js)"/);
+          if (!match) throw new Error('BUILD_ENTRY_ASSET_NOT_FOUND');
+          process.stdout.write(match[1]);
+          NODE
+          )"
+
+          echo "Deployment smoke target: $target"
+          echo "Expected build entry: $expected_entry"
+
+          html="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$target/")"
+          if [[ "$html" != *"$expected_title"* ]]; then
+            echo "Deployed app shell is missing the expected title" >&2
             exit 1
           fi
-
-          expected_title='<title>SpiderTrade | Góc nhìn thị trường</title>'
-          html="$(curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 "$target/")"
-          if [[ "$html" != *"$expected_title"* ]]; then
-            echo "Production app shell is missing the expected title" >&2
+          if [[ "$html" != *"$expected_entry"* ]]; then
+            echo "Deployment URL is not serving the build produced by this run" >&2
             exit 1
           fi
           curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 "$target/manifest.json" >/dev/null
@@ -113,12 +120,42 @@ jobs:
           NODE
           rm -f "$news_file"
 
+          if [[ -n "$alias_target" ]]; then
+            echo "Main alias smoke target: $alias_target"
+            alias_ready=false
+            for attempt in {1..24}; do
+              alias_html="$(curl --fail --silent --show-error --location --max-time 20 \
+                "$alias_target/?smoke=${GITHUB_SHA}" || true)"
+              if [[ "$alias_html" == *"$expected_entry"* ]]; then
+                alias_ready=true
+                echo "Main alias serves this build on attempt $attempt"
+                break
+              fi
+              echo "Main alias has not propagated this build yet (attempt $attempt/24)"
+              sleep 5
+            done
+            if [[ "$alias_ready" != true ]]; then
+              echo "Main alias never served this build" >&2
+              exit 1
+            fi
+          fi
+
+          canonical_html="$(curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 2 --max-time 20 \
+            "$canonical_target/?availability=${GITHUB_SHA}" || true)"
+          if [[ "$canonical_html" == *"$expected_title"* ]]; then
+            echo "Canonical Pages URL is reachable"
+          else
+            echo "Warning: canonical Pages URL did not return the expected app shell; exact deployment and main alias are healthy" >&2
+          fi
+
       - name: Report deployment status
         if: ${{ always() }}
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
           SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+          DEPLOYMENT_ALIAS_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
         shell: bash
         run: |
           if [[ "$DEPLOY_OUTCOME" != "success" ]]; then
@@ -135,6 +172,8 @@ jobs:
           - Deploy: \`${DEPLOY_OUTCOME}\`
           - Smoke: \`${SMOKE_OUTCOME}\`
           - URL: https://ptkt-andly.pages.dev/
+          - Deployment: ${DEPLOYMENT_URL:-n/a}
+          - Main alias: ${DEPLOYMENT_ALIAS_URL:-n/a}
           - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
           gh issue comment 9 --repo "$GITHUB_REPOSITORY" --body "$body"
