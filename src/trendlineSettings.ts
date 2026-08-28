@@ -14,7 +14,9 @@ export const DEFAULT_TRENDLINE_UI_SETTINGS: TrendlineUiSettings = {
   primaryLineCount: 6,
   supplementalLines: true,
   nearTouchAtrFactor: 0.15,
-  pulseEnabled: true,
+  // The 80ms canvas pulse is decorative only. Keep it opt-in so trendline
+  // geometry/engine output remains identical without continuous chart work.
+  pulseEnabled: false,
 };
 
 const STORAGE_KEY = "ptkt-trendline-settings";
