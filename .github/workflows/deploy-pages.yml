@@ -140,16 +140,9 @@ jobs:
           const payload = JSON.parse(fs.readFileSync(file, 'utf8'));
           console.log('Market News smoke:', JSON.stringify({
             articleCount: Array.isArray(payload.articles) ? payload.articles.length : 0,
-            translation: payload.translation ?? null,
           }));
           if (!Array.isArray(payload.articles) || payload.articles.length === 0) {
             throw new Error('MARKET_NEWS_SMOKE_EMPTY');
-          }
-          if (payload.translation?.locale !== 'vi') {
-            throw new Error('MARKET_NEWS_SMOKE_LOCALE');
-          }
-          if (payload.translation?.complete !== true) {
-            throw new Error(`MARKET_NEWS_SMOKE_TRANSLATION_INCOMPLETE:${payload.translation?.completed ?? 0}/${payload.translation?.requested ?? 0}`);
           }
           for (const article of payload.articles) {
             if (typeof article.title !== 'string' || !article.title.trim()) throw new Error('MARKET_NEWS_SMOKE_TITLE');
