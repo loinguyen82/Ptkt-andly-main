@@ -1,20 +1,34 @@
-/* User-selected PTKT chart wallpaper. Keep chart data readable above the photo. */
+/* User-selected PTKT chart wallpaper.
+   Lightweight Charts paints an opaque canvas, so the photo must be composited
+   above that canvas (not only placed behind the chart host). */
 .ui-chart-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   background-color: #0b0e11;
-  background-image:
-    linear-gradient(rgb(11 14 17 / 0.48), rgb(11 14 17 / 0.48)),
-    url('/chart-background.svg');
-  background-position: center, center;
-  background-repeat: no-repeat, no-repeat;
-  background-size: cover, contain;
 }
 
-/* CandlestickChart currently paints an opaque shell; make the shell itself
-   transparent and let the chart canvases blend over the wallpaper. */
+.ui-chart-frame::before {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  content: "";
+  background-image: url('/chart-background.svg');
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  opacity: 0.34;
+  mix-blend-mode: screen;
+}
+
+/* Keep the chart interactive and render its HTML overlays above the wallpaper
+   where they already use explicit z-index values. */
 .ui-chart-frame > div {
-  background-color: transparent !important;
+  position: relative;
+  z-index: 0;
 }
 
 .ui-chart-frame canvas {
-  mix-blend-mode: screen;
+  mix-blend-mode: normal;
 }
