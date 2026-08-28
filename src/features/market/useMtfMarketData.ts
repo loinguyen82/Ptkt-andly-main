@@ -120,16 +120,22 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
   const lowerClosed = useStableClosedKlines(lowerSeries.closed);
   const primaryClosed = useStableClosedKlines(primarySeries.closed);
   const higherClosed = useStableClosedKlines(higherSeries.closed);
+  const lowerStatus = lowerSeries.status;
+  const primaryStatus = primarySeries.status;
+  const higherStatus = higherSeries.status;
+  const lowerLastSuccessfulAt = lowerSeries.lastSuccessfulAt;
+  const primaryLastSuccessfulAt = primarySeries.lastSuccessfulAt;
+  const higherLastSuccessfulAt = higherSeries.lastSuccessfulAt;
 
   return useMemo(() => {
     const entries = [
-      { role: "lower" as const, timeframe: lower, series: lowerSeries, closed: lowerClosed },
-      { role: "primary" as const, timeframe: primary, series: primarySeries, closed: primaryClosed },
-      { role: "higher" as const, timeframe: higher, series: higherSeries, closed: higherClosed },
+      { role: "lower" as const, timeframe: lower, status: lowerStatus, lastSuccessfulAt: lowerLastSuccessfulAt, closed: lowerClosed },
+      { role: "primary" as const, timeframe: primary, status: primaryStatus, lastSuccessfulAt: primaryLastSuccessfulAt, closed: primaryClosed },
+      { role: "higher" as const, timeframe: higher, status: higherStatus, lastSuccessfulAt: higherLastSuccessfulAt, closed: higherClosed },
     ];
     const next: MtfMarketData = {
       identity,
-      status: entries.every(({ series }) => series.status === "ready" || series.status === "error") ? "ready" : "loading",
+      status: entries.every(({ status }) => status === "ready" || status === "error") ? "ready" : "loading",
       lower: lowerClosed,
       primary: primaryClosed,
       higher: higherClosed,
@@ -137,10 +143,10 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
       lastSuccessfulAt: {},
     };
     const missing = next.missing as Timeframe[];
-    for (const { role, timeframe, series } of entries) {
-      if (series.lastSuccessfulAt !== undefined) next.lastSuccessfulAt[timeframe] = series.lastSuccessfulAt;
+    for (const { role, timeframe, lastSuccessfulAt } of entries) {
+      if (lastSuccessfulAt !== undefined) next.lastSuccessfulAt[timeframe] = lastSuccessfulAt;
       if (!next[role].length && !missing.includes(timeframe)) missing.push(timeframe);
     }
     return next;
-  }, [higher, higherClosed, higherSeries.lastSuccessfulAt, higherSeries.status, identity, lower, lowerClosed, lowerSeries.lastSuccessfulAt, lowerSeries.status, primary, primaryClosed, primarySeries.lastSuccessfulAt, primarySeries.status]);
+  }, [higher, higherClosed, higherLastSuccessfulAt, higherStatus, identity, lower, lowerClosed, lowerLastSuccessfulAt, lowerStatus, primary, primaryClosed, primaryLastSuccessfulAt, primaryStatus]);
 }
