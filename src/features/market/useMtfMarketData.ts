@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { type BinanceFuturesContract, type BinanceFuturesKline } from "@/api/binanceFutures";
 import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
 import { useMarketDataSeriesGroup } from "./useMarketDataSeries";
@@ -65,6 +65,37 @@ export function closedKlines(
       && (asOfTime === undefined || candle.closeTime <= asOfTime),
   );
 }
+
+function sameKlineSeries(
+  left: readonly BinanceFuturesKline[],
+  right: readonly BinanceFuturesKline[],
+): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (
+      a.openTime !== b.openTime
+      || a.closeTime !== b.closeTime
+      || a.open !== b.open
+      || a.high !== b.high
+      || a.low !== b.low
+      || a.close !== b.close
+      || a.volume !== b.volume
+      || a.isClosed !== b.isClosed
+    ) return false;
+  }
+  return true;
+}
+
+function useStableClosedKlines(klines: readonly BinanceFuturesKline[]): readonly BinanceFuturesKline[] {
+  const next = useMemo(() => closedKlines(klines), [klines]);
+  const stableRef = useRef(next);
+  if (!sameKlineSeries(stableRef.current, next)) stableRef.current = next;
+  return stableRef.current;
+}
+
 export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: MtfTimeframes) {
   const { lower, primary, higher } = timeframes;
   const identity = useMemo(
@@ -86,19 +117,22 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
   const lowerSeries = series[0];
   const primarySeries = series[1];
   const higherSeries = series[2];
+  const lowerClosed = useStableClosedKlines(lowerSeries.closed);
+  const primaryClosed = useStableClosedKlines(primarySeries.closed);
+  const higherClosed = useStableClosedKlines(higherSeries.closed);
 
   return useMemo(() => {
     const entries = [
-      { role: "lower" as const, timeframe: lower, series: lowerSeries },
-      { role: "primary" as const, timeframe: primary, series: primarySeries },
-      { role: "higher" as const, timeframe: higher, series: higherSeries },
+      { role: "lower" as const, timeframe: lower, series: lowerSeries, closed: lowerClosed },
+      { role: "primary" as const, timeframe: primary, series: primarySeries, closed: primaryClosed },
+      { role: "higher" as const, timeframe: higher, series: higherSeries, closed: higherClosed },
     ];
     const next: MtfMarketData = {
       identity,
       status: entries.every(({ series }) => series.status === "ready" || series.status === "error") ? "ready" : "loading",
-      lower: closedKlines(lowerSeries.closed),
-      primary: closedKlines(primarySeries.closed),
-      higher: closedKlines(higherSeries.closed),
+      lower: lowerClosed,
+      primary: primaryClosed,
+      higher: higherClosed,
       missing: [],
       lastSuccessfulAt: {},
     };
@@ -108,5 +142,5 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
       if (!next[role].length && !missing.includes(timeframe)) missing.push(timeframe);
     }
     return next;
-  }, [higher, higherSeries, identity, lower, lowerSeries, primary, primarySeries]);
+  }, [higher, higherClosed, higherSeries.lastSuccessfulAt, higherSeries.status, identity, lower, lowerClosed, lowerSeries.lastSuccessfulAt, lowerSeries.status, primary, primaryClosed, primarySeries.lastSuccessfulAt, primarySeries.status]);
 }
