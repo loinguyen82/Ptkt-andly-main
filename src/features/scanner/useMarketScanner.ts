@@ -21,12 +21,25 @@ import {
 
 export type { ScannerResult } from "./marketScanner";
 
-const SCANNER_PROGRESS_RENDER_STEP = 4;
+const SCANNER_PROGRESS_RENDER_STEP = 3;
 const SCANNER_UI_CONCURRENCY = 2;
 const SCANNER_VISIBLE_RESULT_LIMIT = 50;
+const SCANNER_CACHE_TTL_MS = 5 * 60_000;
+const SCANNER_BATCH_PAUSE_MS = 40;
 
 function loadPersistedScannerStrategy(): StrategyScript | undefined {
   return resolveSelectedScannerStrategy(loadStrategyScriptLibrary(), loadSelectedScannerStrategyId());
+}
+
+function sortVisibleResults(results: Iterable<ScannerResult>): ScannerResult[] {
+  return [...results]
+    .sort((left, right) => right.score - left.score || left.symbol.localeCompare(right.symbol) || left.timeframe.localeCompare(right.timeframe))
+    .slice(0, SCANNER_VISIBLE_RESULT_LIMIT);
+}
+
+function pauseBetweenScannerBatches(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => window.setTimeout(resolve, SCANNER_BATCH_PAUSE_MS));
 }
 
 export function useMarketScanner(contracts: BinanceFuturesContract[], strategyScript?: StrategyScript) {
@@ -68,7 +81,7 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
   const cancel = () => {
     if (!abortRef.current) return;
     abortRef.current.abort();
-    setNotice("Đã dừng quét. Kết quả hoàn tất gần nhất vẫn được giữ lại.");
+    setNotice("Đã dừng quét. Kết quả từ các lô đã hoàn tất vẫn được giữ lại.");
   };
 
   const scan = async (requestedTimeframe?: Timeframe) => {
@@ -84,53 +97,94 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
     try {
       let rankingNotice: string | undefined;
       const rankedContracts = await fetchFuturesTickers({ signal: controller.signal })
-        .then((tickers) => rankScannerContracts(contracts, tickers))
+        .then((tickers) => rankScannerContracts(contracts, tickers, contracts.length))
         .catch((cause: unknown) => {
           if (controller.signal.aborted) throw cause;
-          rankingNotice = "Không tải được volume 24h; dùng thứ tự hợp đồng ổn định.";
-          return rankScannerContracts(contracts);
+          rankingNotice = "Không tải được khối lượng 24h; vẫn quét toàn bộ theo thứ tự hợp đồng ổn định.";
+          return rankScannerContracts(contracts, [], contracts.length);
         });
-
-      const summary = await runMarketScan({
-        contracts: rankedContracts,
-        signal: controller.signal,
-        maxContracts: MARKET_SCANNER_MAX_CONTRACTS,
-        maxJobs: MARKET_SCANNER_MAX_JOBS,
-        scanTimeframes: requestedTimeframe ? [requestedTimeframe] : DEFAULT_SCANNER_TIMEFRAMES,
-        // Keep the exact scan scope/engine logic, but avoid four CPU-heavy
-        // analyses completing in the same main-thread burst on mobile devices.
-        concurrency: SCANNER_UI_CONCURRENCY,
-        // The engine still evaluates every scheduled job. Only the final DOM
-        // list is capped so large scans do not mount 100 result cards at once.
-        resultLimit: SCANNER_VISIBLE_RESULT_LIMIT,
-        cache: cacheRef.current,
-        strategyScript: activeStrategy,
-        onProgress: (nextProgress) => {
-          if (controller.signal.aborted) return;
-          const publishedProgress = publishedProgressRef.current;
-          if (nextProgress < 100 && nextProgress - publishedProgress < SCANNER_PROGRESS_RENDER_STEP) return;
-          publishedProgressRef.current = nextProgress;
-          setProgress(nextProgress);
-        },
-      });
       if (controller.signal.aborted) return;
-      setResults(summary.results);
+
+      const scanTimeframes: readonly Timeframe[] = requestedTimeframe ? [requestedTimeframe] : DEFAULT_SCANNER_TIMEFRAMES;
+      const totalJobs = rankedContracts.length * scanTimeframes.length;
+      const mergedResults = new Map<string, ScannerResult>();
+      let completedJobs = 0;
+      let failedJobs = 0;
+      let skippedJobs = 0;
+      let strategyRejectedJobs = 0;
+
+      if (totalJobs === 0) {
+        setResults([]);
+        publishedProgressRef.current = 100;
+        setProgress(100);
+      }
+
+      for (let offset = 0; offset < rankedContracts.length; offset += MARKET_SCANNER_MAX_CONTRACTS) {
+        if (controller.signal.aborted) return;
+        const batchContracts = rankedContracts.slice(offset, offset + MARKET_SCANNER_MAX_CONTRACTS);
+        const completedBeforeBatch = completedJobs;
+        const summary = await runMarketScan({
+          contracts: batchContracts,
+          signal: controller.signal,
+          maxContracts: MARKET_SCANNER_MAX_CONTRACTS,
+          maxJobs: MARKET_SCANNER_MAX_JOBS,
+          scanTimeframes,
+          // Two workers keep request/CPU pressure bounded on phones. The full
+          // universe is covered by sequential batches instead of one huge burst.
+          concurrency: SCANNER_UI_CONCURRENCY,
+          // Keep every result from this small batch in memory; only the merged
+          // visible list is capped to avoid a large DOM.
+          resultLimit: MARKET_SCANNER_MAX_JOBS,
+          cache: cacheRef.current,
+          positiveTtlMs: SCANNER_CACHE_TTL_MS,
+          negativeTtlMs: SCANNER_CACHE_TTL_MS,
+          strategyScript: activeStrategy,
+          onProgress: (_localProgress, completedInBatch) => {
+            if (controller.signal.aborted || totalJobs === 0) return;
+            const globalCompleted = completedBeforeBatch + completedInBatch;
+            const nextProgress = Math.round((globalCompleted / totalJobs) * 100);
+            const publishedProgress = publishedProgressRef.current;
+            if (nextProgress < 100 && nextProgress - publishedProgress < SCANNER_PROGRESS_RENDER_STEP) return;
+            publishedProgressRef.current = nextProgress;
+            setProgress(nextProgress);
+          },
+        });
+        if (controller.signal.aborted) return;
+
+        completedJobs += summary.completedJobs;
+        failedJobs += summary.failedJobs;
+        skippedJobs += summary.skippedJobs;
+        strategyRejectedJobs += summary.strategyRejectedJobs;
+        for (const result of summary.results) {
+          mergedResults.set(`${result.symbol}:${result.timeframe}`, result);
+        }
+        setResults(sortVisibleResults(mergedResults.values()));
+
+        // Give rendering/input a short turn between batches so a several-
+        // hundred-symbol scan does not make the rest of the dashboard feel stuck.
+        if (offset + MARKET_SCANNER_MAX_CONTRACTS < rankedContracts.length) {
+          await pauseBetweenScannerBatches(controller.signal);
+        }
+      }
+
+      if (controller.signal.aborted) return;
+      setResults(sortVisibleResults(mergedResults.values()));
       publishedProgressRef.current = 100;
       setProgress(100);
-      const scopeNotice = `Đã quét tối đa ${MARKET_SCANNER_MAX_CONTRACTS} hợp đồng USDT trên ${requestedTimeframe ? "1" : DEFAULT_SCANNER_TIMEFRAMES.length} khung thời gian.`;
+      const scopeNotice = `Đã quét toàn bộ ${rankedContracts.length} hợp đồng USDT trên ${scanTimeframes.length} khung thời gian, ưu tiên thứ tự theo khối lượng giao dịch 24h.`;
       const strategyNotice = activeStrategy
-        ? `Bộ lọc “${activeStrategy.name}” loại ${summary.strategyRejectedJobs} kết quả không đạt điều kiện.`
+        ? `Bộ lọc “${activeStrategy.name}” loại ${strategyRejectedJobs} kết quả không đạt điều kiện.`
         : undefined;
       setNotice([
         rankingNotice,
         scopeNotice,
         strategyNotice,
-        summary.skippedJobs > 0 ? `Bỏ qua ${summary.skippedJobs} job vượt ngân sách.` : undefined,
+        skippedJobs > 0 ? `Bỏ qua ${skippedJobs} job vượt ngân sách từng lô.` : undefined,
       ].filter(Boolean).join(" "));
-      if (summary.failedJobs === summary.totalJobs && summary.totalJobs > 0) {
+      if (failedJobs === totalJobs && totalJobs > 0) {
         setError("Không thể tải dữ liệu cho các thị trường cần quét.");
-      } else if (summary.failedJobs > 0) {
-        setError(`${summary.failedJobs}/${summary.totalJobs} lượt quét không tải được dữ liệu.`);
+      } else if (failedJobs > 0) {
+        setError(`${failedJobs}/${totalJobs} lượt quét không tải được dữ liệu.`);
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
