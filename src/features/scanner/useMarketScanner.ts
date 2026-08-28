@@ -22,6 +22,8 @@ import {
 export type { ScannerResult } from "./marketScanner";
 
 const SCANNER_PROGRESS_RENDER_STEP = 4;
+const SCANNER_UI_CONCURRENCY = 2;
+const SCANNER_VISIBLE_RESULT_LIMIT = 50;
 
 function loadPersistedScannerStrategy(): StrategyScript | undefined {
   return resolveSelectedScannerStrategy(loadStrategyScriptLibrary(), loadSelectedScannerStrategyId());
@@ -95,8 +97,12 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
         maxContracts: MARKET_SCANNER_MAX_CONTRACTS,
         maxJobs: MARKET_SCANNER_MAX_JOBS,
         scanTimeframes: requestedTimeframe ? [requestedTimeframe] : DEFAULT_SCANNER_TIMEFRAMES,
-        concurrency: 4,
-        resultLimit: 100,
+        // Keep the exact scan scope/engine logic, but avoid four CPU-heavy
+        // analyses completing in the same main-thread burst on mobile devices.
+        concurrency: SCANNER_UI_CONCURRENCY,
+        // The engine still evaluates every scheduled job. Only the final DOM
+        // list is capped so large scans do not mount 100 result cards at once.
+        resultLimit: SCANNER_VISIBLE_RESULT_LIMIT,
         cache: cacheRef.current,
         strategyScript: activeStrategy,
         onProgress: (nextProgress) => {
