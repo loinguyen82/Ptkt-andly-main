@@ -1,0 +1,20 @@
+/* User-selected PTKT chart wallpaper. Keep chart data readable above the photo. */
+.ui-chart-frame {
+  background-color: #0b0e11;
+  background-image:
+    linear-gradient(rgb(11 14 17 / 0.48), rgb(11 14 17 / 0.48)),
+    url('/chart-background.svg');
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  background-size: cover, contain;
+}
+
+/* CandlestickChart currently paints an opaque shell; make the shell itself
+   transparent and let the chart canvases blend over the wallpaper. */
+.ui-chart-frame > div {
+  background-color: transparent !important;
+}
+
+.ui-chart-frame canvas {
+  mix-blend-mode: screen;
+}
