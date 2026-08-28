@@ -39,7 +39,7 @@ describe("TimeframeSelector data failures", () => {
     render(<TimeframeSelector selected="4H" onSelect={vi.fn()} failedTimeframes={["4H"]} />);
     expect(screen.getAllByRole("button", { name: "Khung thời gian 4H. Không tải được các mốc phản ứng." }).length).toBeGreaterThan(0);
     expect(screen.getByRole("status").textContent).toContain("4H");
-    expect(screen.getAllByRole("button", { name: /Khung thời gian 1H\. Mốc Short/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /Khung thời gian 1H\. Kháng cự phản ứng/ }).length).toBeGreaterThan(0);
   });
 });
 
@@ -66,9 +66,19 @@ describe("TimeframeSelector responsive ordering", () => {
     render(<TimeframeSelector selected="30M" onSelect={() => undefined} metrics={metrics} pricePrecision={2} />);
 
     const summary = within(screen.getByTestId("timeframe-mobile-metrics"));
+    expect(summary.getByText("Kháng cự")).toBeTruthy();
+    expect(summary.getByText("Hỗ trợ")).toBeTruthy();
     expect(summary.getByText("4,612.41")).toBeTruthy();
     expect(summary.getByText("4,391.52")).toBeTruthy();
     expect(summary.queryByText("4,779.1")).toBeNull();
+  });
+
+  it("describes reaction levels as resistance and support rather than entry signals", () => {
+    render(<TimeframeSelector selected="30M" onSelect={() => undefined} metrics={metrics} pricePrecision={2} />);
+
+    expect(screen.getAllByRole("button", {
+      name: "Khung thời gian 30M. Kháng cự phản ứng 4,612.41. Hỗ trợ phản ứng 4,391.52.",
+    }).length).toBeGreaterThan(0);
   });
 
   it("keeps mobile timeframe buttons interactive", () => {
