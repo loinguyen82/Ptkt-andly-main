@@ -205,7 +205,7 @@ function candidateForSide(
 }
 
 export function selectNearestReactionLevel(
-  ...levels: readonly (TimeframeReactionLevel | undefined)[]
+  ...levels: (TimeframeReactionLevel | undefined)[]
 ): TimeframeReactionLevel | undefined {
   return levels
     .filter((level): level is TimeframeReactionLevel => level !== undefined)
