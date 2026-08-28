@@ -29,9 +29,9 @@ function formatReactionPrice(value: number | undefined, pricePrecision: number):
 
 function metricDescription(timeframe: Timeframe, metric: TimeframeReactionLevels | undefined, pricePrecision: number, failed: boolean): string {
   if (failed) return `Khung thời gian ${timeframe}. Không tải được các mốc phản ứng.`;
-  const short = formatReactionPrice(metric?.short?.price, pricePrecision);
-  const long = formatReactionPrice(metric?.long?.price, pricePrecision);
-  return `Khung thời gian ${timeframe}. Mốc Short ${short}. Mốc Long ${long}.`;
+  const resistance = formatReactionPrice(metric?.short?.price, pricePrecision);
+  const support = formatReactionPrice(metric?.long?.price, pricePrecision);
+  return `Khung thời gian ${timeframe}. Kháng cự phản ứng ${resistance}. Hỗ trợ phản ứng ${support}.`;
 }
 
 function ReactionMetric({
@@ -125,7 +125,7 @@ export default function TimeframeSelector({
           className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[#1e2329] px-1 py-1.5"
         >
           <div className="min-w-0 text-left">
-            <span className="block text-[8px] uppercase tracking-[0.08em] text-[#5e6673]">Short</span>
+            <span className="block text-[8px] uppercase tracking-[0.08em] text-[#5e6673]">Kháng cự</span>
             <span className={`block truncate font-mono text-[10px] font-semibold tabular-nums ${selectedMetric?.short?.price === undefined ? "text-[#3f4650]" : "text-[#f6465d]"}`}>
               {formatReactionPrice(selectedMetric?.short?.price, pricePrecision)}
             </span>
@@ -137,7 +137,7 @@ export default function TimeframeSelector({
             </span>
           </div>
           <div className="min-w-0 text-right">
-            <span className="block text-[8px] uppercase tracking-[0.08em] text-[#5e6673]">Long</span>
+            <span className="block text-[8px] uppercase tracking-[0.08em] text-[#5e6673]">Hỗ trợ</span>
             <span className={`block truncate font-mono text-[10px] font-semibold tabular-nums ${selectedMetric?.long?.price === undefined ? "text-[#3f4650]" : "text-[#0ecb81]"}`}>
               {formatReactionPrice(selectedMetric?.long?.price, pricePrecision)}
             </span>
@@ -185,7 +185,7 @@ export default function TimeframeSelector({
           </summary>
           <div className="ui-panel-enter absolute left-0 top-full z-50 grid min-w-48 border border-[#2b3139] bg-[#1e2329] py-1 shadow-2xl">
             <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 border-b border-[#2b3139] px-3 py-1.5 text-[8px] uppercase tracking-[0.12em] text-[#5e6673]">
-              <span>Khung</span><span>Short</span><span>Long</span>
+              <span>Khung</span><span>Kháng cự</span><span>Hỗ trợ</span>
             </div>
             {moreTimeframes.map((timeframe) => {
               const metric = metrics[timeframe];
@@ -211,7 +211,7 @@ export default function TimeframeSelector({
       </div>
 
       {failedTimeframes.length > 0 && <p role="status" className="pb-1 text-right text-[9px] text-[#f6465d]">Không tải được mốc: {failedTimeframes.join(", ")}</p>}
-      <p className="sr-only">Trên mobile, dải khung thời gian luôn theo thứ tự tăng dần; mốc Short và Long chỉ hiển thị cho khung đang chọn. Trên desktop, các khung nổi bật vẫn hiển thị mốc phản ứng riêng.</p>
+      <p className="sr-only">Trên mobile, dải khung thời gian luôn theo thứ tự tăng dần; kháng cự và hỗ trợ phản ứng chỉ hiển thị cho khung đang chọn. Trên desktop, các khung nổi bật vẫn hiển thị mốc phản ứng riêng.</p>
     </nav>
   );
 }
