@@ -31,6 +31,15 @@
   }
 }
 
+/* Scanner/results screens can render many cards at once. Staggering every card
+ * adds no information and creates a burst of simultaneous transforms/paints.
+ */
+.ui-stagger-item {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
 /* Avoid animating expensive shadow/transform properties for generic surfaces.
  * Border/background feedback remains enough to communicate hover state.
  */
@@ -60,7 +69,6 @@
   .ui-pop-in,
   .ui-panel-enter,
   .ui-alert-enter,
-  .ui-stagger-item,
   .ui-tab-indicator,
   .ui-bottom-nav-enter,
   .ui-bottom-nav-icon-active,
@@ -71,7 +79,6 @@
     animation: none;
   }
 
-  .ui-stagger-item,
   .ui-panel-enter,
   .ui-alert-enter,
   .ui-value-update,
@@ -89,5 +96,10 @@
   .ui-workspace-surface {
     content-visibility: auto;
     contain-intrinsic-size: auto 720px;
+  }
+
+  .ui-workspace-surface .ui-stagger-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 112px;
   }
 }
