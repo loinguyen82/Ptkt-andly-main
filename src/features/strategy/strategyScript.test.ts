@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evaluateStrategyScript,
+  maxStrategyCandlesAgo,
   strategyScriptHash,
   validateStrategyEvaluationContext,
   validateStrategyScript,
@@ -126,16 +127,74 @@ describe("strategyScript", () => {
     expect(strategyScriptHash(moved)).not.toBe(strategyScriptHash(scoped));
   });
 
-  it("rejects malformed scripts and missing cutoff provenance", () => {
+  it("evaluates candles-ago conditions from prior closed fact frames", () => {
+    const temporal: StrategyScript = {
+      version: 1,
+      id: "rsi-sequence",
+      name: "RSI sequence",
+      mode: "ALL",
+      entrySide: "LONG",
+      timeframePolicy: "PRIMARY",
+      conditions: [
+        { id: "past", label: "RSI below 50 three candles ago", fact: "rsi", operator: "LT", value: 50, candlesAgo: 3 },
+        { id: "now", label: "RSI above 50 now", fact: "rsi", operator: "GT", value: 50 },
+      ],
+    };
+    const history = [
+      { timeframe: "1h", candleCutoff: context.candleCutoff - 3 * 3_600_000, facts: { rsi: 45 }, snapshotIds: ["past-rsi"] },
+      { timeframe: "1h", candleCutoff: context.candleCutoff - 2 * 3_600_000, facts: { rsi: 47 } },
+      { timeframe: "1h", candleCutoff: context.candleCutoff - 3_600_000, facts: { rsi: 49 } },
+    ];
+    const result = evaluateStrategyScript(temporal, { rsi: 55 }, context, history);
+
+    expect(result.ready).toBe(true);
+    expect(result.items.map((item) => item.actual)).toEqual([45, 55]);
+    expect(result.context.snapshotIds).toContain("past-rsi");
+    expect(maxStrategyCandlesAgo(temporal)).toBe(3);
+  });
+
+  it("returns UNKNOWN instead of falling back to the current fact when offset history is missing", () => {
+    const temporal: StrategyScript = {
+      ...weightedScript,
+      id: "missing-history",
+      mode: "ALL",
+      timeframePolicy: "PRIMARY",
+      conditions: [{ id: "past", label: "Past volume", fact: "volumeRatio", operator: "GTE", value: 1, candlesAgo: 2, required: true }],
+    };
+    const result = evaluateStrategyScript(temporal, { volumeRatio: 2 }, context, [
+      { timeframe: "1h", candleCutoff: context.candleCutoff - 3_600_000, facts: { volumeRatio: 2 } },
+    ]);
+
+    expect(result.items[0].state).toBe("UNKNOWN");
+    expect(result.items[0].actual).toBeUndefined();
+    expect(result.ready).toBe(false);
+  });
+
+  it("keeps zero-offset hashes compatible while non-zero offsets change executable semantics", () => {
+    const zero: StrategyScript = {
+      ...weightedScript,
+      conditions: weightedScript.conditions.map((condition) => ({ ...condition, candlesAgo: 0 })),
+    };
+    const prior: StrategyScript = {
+      ...weightedScript,
+      conditions: weightedScript.conditions.map((condition, index) => index === 0 ? { ...condition, candlesAgo: 1 } : condition),
+    };
+    expect(strategyScriptHash(zero)).toBe(strategyScriptHash(weightedScript));
+    expect(strategyScriptHash(prior)).not.toBe(strategyScriptHash(weightedScript));
+  });
+
+  it("rejects malformed offsets, history and missing cutoff provenance", () => {
     const invalid: StrategyScript = {
       ...weightedScript,
       minScore: 1.2,
-      conditions: [weightedScript.conditions[0], weightedScript.conditions[0]],
+      conditions: [{ ...weightedScript.conditions[0], candlesAgo: -1 }, weightedScript.conditions[0]],
     };
     expect(validateStrategyScript(invalid)).toContain("MIN_SCORE_OUT_OF_RANGE");
+    expect(validateStrategyScript(invalid)).toContain("INVALID_CANDLES_AGO:trend");
     expect(validateStrategyScript(invalid)).toContain("DUPLICATE_CONDITION_ID:trend");
     expect(validateStrategyEvaluationContext({ ...context, candleCutoff: 0 })).toContain("INVALID_CANDLE_CUTOFF");
     expect(() => evaluateStrategyScript(invalid, {}, context)).toThrow(/Invalid strategy script/);
     expect(() => evaluateStrategyScript(weightedScript, {}, { ...context, candleCutoff: 0 })).toThrow(/Invalid strategy evaluation context/);
+    expect(() => evaluateStrategyScript(weightedScript, {}, context, [{ timeframe: "1h", candleCutoff: context.candleCutoff, facts: {} }])).toThrow(/history frame/);
   });
 });
