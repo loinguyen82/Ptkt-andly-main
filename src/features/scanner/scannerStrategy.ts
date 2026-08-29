@@ -31,6 +31,7 @@ export const SCANNER_STRATEGY_FACTS = {
   boundaryLastTouchedAt: "boundary.candidate.lastTouchedAt",
 } as const;
 
+export const SCANNER_MAX_CANDLES_AGO = 50;
 const SCANNER_FACT_SET = new Set<string>(Object.values(SCANNER_STRATEGY_FACTS));
 const SCANNER_OFFSET_FACT_SET = new Set<string>([
   SCANNER_STRATEGY_FACTS.rsi,
@@ -140,8 +141,12 @@ export function validateScannerStrategyScript(script: StrategyScript): string[] 
       issues.push(`UNSUPPORTED_SCANNER_FACT:${condition.id}`);
       continue;
     }
-    if ((condition.candlesAgo ?? 0) > 0 && !SCANNER_OFFSET_FACT_SET.has(condition.fact)) {
+    const candlesAgo = condition.candlesAgo ?? 0;
+    if (candlesAgo > 0 && !SCANNER_OFFSET_FACT_SET.has(condition.fact)) {
       issues.push(`SCANNER_OFFSET_UNSUPPORTED_FACT:${condition.id}`);
+    }
+    if (candlesAgo > SCANNER_MAX_CANDLES_AGO) {
+      issues.push(`SCANNER_OFFSET_TOO_DEEP:${condition.id}`);
     }
     const timeframe = condition.timeframe?.trim();
     if (timeframe && !SCANNER_TIMEFRAME_SET.has(timeframe)) {
