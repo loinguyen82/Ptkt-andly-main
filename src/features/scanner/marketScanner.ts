@@ -7,7 +7,9 @@ import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
 import { autoTrendlineCandle, type Trendline } from "@/spidertrend-auto-trendline";
 import { analyzeTrendlineRuntime } from "@/features/analysis/trendlineRuntime";
 import {
+  evaluateMultiTimeframeScannerStrategy,
   evaluateScannerStrategy,
+  validateScannerStrategyScript,
   type ScannerStrategyProvenance,
 } from "./scannerStrategy";
 import {
@@ -237,9 +239,12 @@ export function createDefaultScanJobRunner(): ScanJobRunner {
 
 export async function runMarketScan(options: RunMarketScanOptions): Promise<MarketScanSummary> {
   if (options.strategyScript) {
-    const scriptIssues = validateStrategyScript(options.strategyScript);
+    const scriptIssues = [
+      ...validateStrategyScript(options.strategyScript),
+      ...validateScannerStrategyScript(options.strategyScript),
+    ];
     if (scriptIssues.length > 0) {
-      throw new Error(`Invalid scanner strategy script: ${scriptIssues.join(", ")}`);
+      throw new Error(`Invalid scanner strategy script: ${[...new Set(scriptIssues)].join(", ")}`);
     }
   }
 
@@ -271,6 +276,7 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   const now = options.now ?? Date.now;
   const runJob = options.runJob ?? createDefaultScanJobRunner();
   const results: ScannerResult[] = [];
+  const multiTimeframeCandidates: ScannerResult[] = [];
   let cursor = 0;
   let completedJobs = 0;
   let failedJobs = 0;
@@ -279,6 +285,11 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   const acceptResult = (result: ScannerResult) => {
     if (!options.strategyScript) {
       results.push(result);
+      return;
+    }
+
+    if (options.strategyScript.timeframePolicy === "MULTI_TIMEFRAME") {
+      multiTimeframeCandidates.push(result);
       return;
     }
 
@@ -325,6 +336,27 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   };
 
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  if (options.strategyScript?.timeframePolicy === "MULTI_TIMEFRAME") {
+    const bySymbol = new Map<string, ScannerResult[]>();
+    for (const candidate of multiTimeframeCandidates) {
+      const group = bySymbol.get(candidate.symbol) ?? [];
+      group.push(candidate);
+      bySymbol.set(candidate.symbol, group);
+    }
+    for (const candidates of bySymbol.values()) {
+      const combined = evaluateMultiTimeframeScannerStrategy(candidates, options.strategyScript);
+      if (!combined?.evaluation.ready) {
+        strategyRejectedJobs += 1;
+        continue;
+      }
+      results.push({
+        ...combined.representative,
+        strategyEvaluation: combined.evaluation,
+      });
+    }
+  }
+
   const unique = new Map<string, ScannerResult>();
   for (const result of results) unique.set(`${result.symbol}:${result.timeframe}`, result);
 
