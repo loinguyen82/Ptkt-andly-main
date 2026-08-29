@@ -66,7 +66,8 @@ function chooseAutoAnchor(candles: readonly Candle[], anchor: Exclude<AnchoredVw
   return bestIndex;
 }
 
-function resolveAnchorIndex(candles: readonly Candle[], anchor: AnchoredVwapAnchor): number {
+/** Shared deterministic anchor resolver for anchored volume studies. */
+export function resolveAnchoredCandleIndex(candles: readonly Candle[], anchor: AnchoredVwapAnchor): number {
   if (anchor.type !== "CUSTOM") return chooseAutoAnchor(candles, anchor);
   return candles.findIndex((candle) => candle.closeTime === anchor.closeTime);
 }
@@ -95,7 +96,7 @@ export function calculateAnchoredVwap(
     });
   }
 
-  const anchorIndex = resolveAnchorIndex(candles, policy.anchor);
+  const anchorIndex = resolveAnchoredCandleIndex(candles, policy.anchor);
   if (anchorIndex < 0) {
     return buildSnapshot({
       engineId: "ANCHORED_VWAP",

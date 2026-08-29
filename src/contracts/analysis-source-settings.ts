@@ -7,6 +7,6 @@ export function sourceEnabled(settings: AnalysisSourceSettings, engineId: Engine
   if (engineId === "AUTO_FIB") return settings.fib;
   if (engineId === "PIVOT") return settings.pivot;
   if (engineId === "ICHIMOKU") return settings.ichimoku;
-  if (engineId === "VOLUME_PROFILE" || engineId === "VWAP" || engineId === "PARTICIPATION") return settings.volume;
+  if (engineId === "VOLUME_PROFILE" || engineId === "ANCHORED_VOLUME_PROFILE" || engineId === "VWAP" || engineId === "ANCHORED_VWAP" || engineId === "PARTICIPATION") return settings.volume;
   return true;
 }
