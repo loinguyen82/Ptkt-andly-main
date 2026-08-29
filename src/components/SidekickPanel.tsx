@@ -6,6 +6,7 @@ import { buildChartOperations } from "@/sidekick/chart-presentation";
 import { selectCandidate } from "@/sidekick/candidate-selector";
 import { buildMarketIdentity, buildPricePathProjection, deterministicDecision } from "@/sidekick/price-path";
 import { detectReactionZoneIntent, formatReactionZoneFacts, selectReactionZone } from "@/sidekick/reaction-zone";
+import { enrichWorkspaceWithBoundaryLifecycles } from "@/sidekick/boundary-lifecycle-context";
 import { DEFAULT_SIDEKICK_MODEL, isSidekickModelId, sidekickModelOption, type SidekickModelId } from "@/sidekick/model-catalog";
 import { loadSidekickCloudState, saveSidekickCloudState } from "@/backend/sidekickStateRepository";
 import { createPersistentAlert } from "@/backend/alertsRepository";
@@ -392,7 +393,7 @@ function hasRenderableNarrative(value: unknown): boolean {
     "invalidation",
     "quality",
     "finalConclusion",
-];
+  ];
 
   return requiredText.every((key) => typeof value[key] === "string")
     && hasStringArray(value.reasons)
@@ -823,7 +824,8 @@ export default function SidekickPanel({ snapshot, currentPrice, workspaceContext
           setChatMessages(updated);
         };
         if (aiFirst && workspaceContext) {
-          const aiContext = toSidekickAiContext(workspaceContext);
+          const groundedWorkspace = enrichWorkspaceWithBoundaryLifecycles(workspaceContext, snapshot);
+          const aiContext = toSidekickAiContext(groundedWorkspace);
           const aiRequest = {
             version: SIDEKICK_PLATFORM_VERSION,
             conversationId: `${aiContext.workspaceId}:${aiContext.conversationScope}:${aiContext.selectedSymbol}:${aiContext.selectedTimeframe}`,
