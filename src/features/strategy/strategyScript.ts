@@ -6,7 +6,7 @@ import {
   type StrategyFacts,
 } from "./ruleEngine";
 
-export type StrategyScriptMode = "ALL" | "ANY" | "WEIGHTED";
+export type StrategyScriptMode = "ALL" | "ANY" | "NONE" | "WEIGHTED";
 export type StrategyEntrySide = "LONG" | "SHORT" | "BOTH";
 export type StrategyTimeframePolicy = "PRIMARY" | "MULTI_TIMEFRAME";
 
@@ -58,6 +58,7 @@ function normalizedScript(script: StrategyScript): StrategyScript {
       label: condition.label.trim(),
       fact: condition.fact.trim(),
       detail: condition.detail?.trim() || undefined,
+      timeframe: condition.timeframe?.trim() || undefined,
     })),
   };
 }
@@ -82,6 +83,7 @@ function validateCondition(condition: StrategyCondition): string[] {
   if (!condition.id) issues.push("CONDITION_ID_REQUIRED");
   if (!condition.label) issues.push(`CONDITION_LABEL_REQUIRED:${prefix}`);
   if (!condition.fact) issues.push(`CONDITION_FACT_REQUIRED:${prefix}`);
+  if (condition.timeframe !== undefined && !condition.timeframe.trim()) issues.push(`INVALID_TIMEFRAME:${prefix}`);
   if ((condition.weight ?? 1) < 0 || !Number.isFinite(condition.weight ?? 1)) {
     issues.push(`INVALID_WEIGHT:${prefix}`);
   }
@@ -146,6 +148,7 @@ export function strategyScriptHash(script: StrategyScript): string {
     conditions: normalized.conditions.map((condition) => ({
       id: condition.id,
       fact: condition.fact,
+      timeframe: condition.timeframe ?? null,
       operator: condition.operator,
       value: condition.value,
       max: condition.max,
@@ -175,7 +178,7 @@ export function evaluateStrategyScript(
   const context = normalizedContext(evaluationContext);
   const minCoverage = normalized.minCoverage ?? 0.6;
   const base = evaluateChecklist(normalized.conditions, facts, {
-    minScore: normalized.minScore ?? (normalized.mode === "ALL" ? 1 : normalized.mode === "ANY" ? 0 : 0.7),
+    minScore: normalized.minScore ?? (normalized.mode === "ALL" ? 1 : normalized.mode === "WEIGHTED" ? 0.7 : 0),
     minCoverage,
   });
   const passedItems = base.items.filter((item) => item.state === "PASS");
@@ -186,7 +189,9 @@ export function evaluateStrategyScript(
     ? base.items.length > 0 && base.items.every((item) => item.state === "PASS")
     : normalized.mode === "ANY"
       ? requiredReady && coverageReady && passedItems.length > 0
-      : base.ready;
+      : normalized.mode === "NONE"
+        ? coverageReady && base.items.length > 0 && base.items.every((item) => item.state === "FAIL")
+        : base.ready;
 
   const scriptHash = strategyScriptHash(normalized);
   const factsHash = fingerprint(facts);
