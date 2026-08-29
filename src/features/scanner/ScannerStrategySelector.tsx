@@ -8,14 +8,11 @@ import {
   STRATEGY_SCRIPT_LIBRARY_EVENT,
   type StrategyScriptLibraryEntry,
 } from "@/features/strategy/strategyScriptLibrary";
-import { SCANNER_STRATEGY_FACTS } from "./scannerStrategy";
-
-const SCANNER_FACTS = new Set<string>(Object.values(SCANNER_STRATEGY_FACTS));
+import { scannerStrategyTimeframes, validateScannerStrategyScript } from "./scannerStrategy";
 
 function scannerCompatibleEntries(): StrategyScriptLibraryEntry[] {
   return loadStrategyScriptLibrary().filter(({ script }) => (
-    script.conditions.length > 0
-    && script.conditions.every((condition) => SCANNER_FACTS.has(condition.fact))
+    script.conditions.length > 0 && validateScannerStrategyScript(script).length === 0
   ));
 }
 
@@ -23,6 +20,7 @@ export default function ScannerStrategySelector() {
   const [entries, setEntries] = useState(scannerCompatibleEntries);
   const [selectedId, setSelectedId] = useState(() => loadSelectedScannerStrategyId() ?? "");
   const selected = entries.find(({ script }) => script.id === selectedId);
+  const selectedFrames = selected ? scannerStrategyTimeframes(selected.script) : [];
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -54,7 +52,7 @@ export default function ScannerStrategySelector() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h3 id="scanner-strategy-title" className="text-[10px] font-medium uppercase tracking-wide text-[#848e9c]">Strategy Script</h3>
-          <p className="mt-1 text-[10px] text-[#5e6673]">Scanner chỉ nhận script dùng fact domain scanner.*; script Four-Tab dành cho Backtest được tách riêng.</p>
+          <p className="mt-1 text-[10px] text-[#5e6673]">Có thể ghép điều kiện tối đa 3 khung thời gian trong cùng một lần quét; Scanner vẫn chỉ chạy khi bạn bấm quét.</p>
         </div>
         <label className="flex min-w-56 flex-col gap-1 text-[9px] text-[#848e9c]">
           Bộ lọc đã lưu
@@ -75,7 +73,8 @@ export default function ScannerStrategySelector() {
         <div className="mt-2 rounded-[3px] border border-[#2b3139] bg-[#181a20] px-3 py-2 text-[10px] text-[#848e9c]">
           <span className="font-medium text-[#b7bdc6]">{selected.script.name}</span>
           {selected.script.description ? <span> · {selected.script.description}</span> : null}
-          <span> · {selected.script.conditions.length} điều kiện · {selected.script.entrySide}</span>
+          <span> · {selected.script.conditions.length} điều kiện · {selected.script.mode} · {selected.script.entrySide}</span>
+          {selectedFrames.length > 0 ? <span> · {selectedFrames.join(" + ")}</span> : null}
         </div>
       )}
       <StrategyScriptManager />

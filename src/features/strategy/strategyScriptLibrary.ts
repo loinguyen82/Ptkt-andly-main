@@ -25,6 +25,45 @@ export interface StrategyScriptLibraryWriteResult {
   script?: StrategyScript;
 }
 
+const mtfConfirmationConditions = [
+  {
+    id: "score-1h-70",
+    label: "1H Trendline ≥ 70",
+    fact: SCANNER_STRATEGY_FACTS.score,
+    timeframe: "1H",
+    operator: "GTE" as const,
+    value: 70,
+    required: true,
+  },
+  {
+    id: "reaction-1h",
+    label: "1H có phản ứng xác nhận",
+    fact: SCANNER_STRATEGY_FACTS.confirmedReactions,
+    timeframe: "1H",
+    operator: "GTE" as const,
+    value: 1,
+    required: true,
+  },
+  {
+    id: "score-4h-65",
+    label: "4H Trendline ≥ 65",
+    fact: SCANNER_STRATEGY_FACTS.score,
+    timeframe: "4H",
+    operator: "GTE" as const,
+    value: 65,
+    required: true,
+  },
+  {
+    id: "reaction-4h",
+    label: "4H có phản ứng xác nhận",
+    fact: SCANNER_STRATEGY_FACTS.confirmedReactions,
+    timeframe: "4H",
+    operator: "GTE" as const,
+    value: 1,
+    required: true,
+  },
+] as const;
+
 export const BUILT_IN_SCANNER_STRATEGIES: readonly StrategyScript[] = [
   {
     version: 1,
@@ -60,6 +99,26 @@ export const BUILT_IN_SCANNER_STRATEGIES: readonly StrategyScript[] = [
         required: true,
       },
     ],
+  },
+  {
+    version: 1,
+    id: "scanner-mtf-long-1h-4h-v1",
+    name: "MTF Long · 1H + 4H",
+    description: "Chỉ giữ symbol có vùng Long cùng chiều trên cả 1H và 4H.",
+    mode: "ALL",
+    entrySide: "LONG",
+    timeframePolicy: "MULTI_TIMEFRAME",
+    conditions: mtfConfirmationConditions.map((condition) => ({ ...condition })),
+  },
+  {
+    version: 1,
+    id: "scanner-mtf-short-1h-4h-v1",
+    name: "MTF Short · 1H + 4H",
+    description: "Chỉ giữ symbol có vùng Short cùng chiều trên cả 1H và 4H.",
+    mode: "ALL",
+    entrySide: "SHORT",
+    timeframePolicy: "MULTI_TIMEFRAME",
+    conditions: mtfConfirmationConditions.map((condition) => ({ ...condition })),
   },
 ] as const;
 

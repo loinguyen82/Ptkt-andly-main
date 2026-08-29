@@ -4,10 +4,14 @@ import {
   type BinanceFuturesTicker,
 } from "@/api/binanceFutures";
 import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
-import { autoTrendlineCandle, type Trendline } from "@/spidertrend-auto-trendline";
+import { averageVolume } from "@/features/analysis/marketAnalysis";
+import { calculateMacd, calculateRsi } from "@/features/analysis/technicalIndicators";
 import { analyzeTrendlineRuntime } from "@/features/analysis/trendlineRuntime";
+import { autoTrendlineCandle, type Trendline } from "@/spidertrend-auto-trendline";
 import {
+  evaluateMultiTimeframeScannerStrategy,
   evaluateScannerStrategy,
+  validateScannerStrategyScript,
   type ScannerStrategyProvenance,
 } from "./scannerStrategy";
 import {
@@ -25,6 +29,9 @@ export interface ScannerResult {
   distancePercent: number;
   touches: number;
   confirmedReactions: number;
+  rsi?: number | null;
+  macd?: number | null;
+  volumeRatio?: number;
   provenance?: ScannerStrategyProvenance;
   strategyEvaluation?: StrategyScriptEvaluation;
 }
@@ -102,13 +109,6 @@ function boundedInteger(value: number | undefined, fallback: number, maximum: nu
   return Math.min(maximum, Math.max(0, Number.isFinite(candidate) ? candidate : fallback));
 }
 
-/**
- * Scanner execution is limited to USDT-margined perpetuals. The all-ticker
- * response ranks the complete eligible universe by current liquidity; callers
- * may optionally take only the first N symbols. Keeping ranking separate from
- * the per-batch execution budget lets the UI scan every contract without ever
- * launching an unbounded request burst.
- */
 export function rankScannerContracts(
   contracts: readonly BinanceFuturesContract[],
   tickers: readonly BinanceFuturesTicker[] = [],
@@ -218,6 +218,11 @@ export function createDefaultScanJobRunner(): ScanJobRunner {
     const candidate = selectScannerReactionCandidate(output.mostRelevantLines, lastCandle.close, candles.length - 1, timeframe);
     if (!candidate) return null;
 
+    const baselineVolume = averageVolume(candles.slice(0, -1));
+    const volumeRatio = baselineVolume && baselineVolume > 0
+      ? lastCandle.volume / baselineVolume
+      : undefined;
+
     return {
       symbol: contract.displaySymbol,
       timeframe,
@@ -227,6 +232,9 @@ export function createDefaultScanJobRunner(): ScanJobRunner {
       distancePercent: candidate.distance * 100,
       touches: candidate.line.features.hits,
       confirmedReactions: candidate.confirmedReactions,
+      rsi: calculateRsi(candles),
+      macd: calculateMacd(candles),
+      ...(volumeRatio !== undefined && Number.isFinite(volumeRatio) ? { volumeRatio } : {}),
       provenance: {
         candleCutoff: lastCandle.closeTime,
         snapshotIds: [output.snapshotId],
@@ -237,9 +245,12 @@ export function createDefaultScanJobRunner(): ScanJobRunner {
 
 export async function runMarketScan(options: RunMarketScanOptions): Promise<MarketScanSummary> {
   if (options.strategyScript) {
-    const scriptIssues = validateStrategyScript(options.strategyScript);
+    const scriptIssues = [
+      ...validateStrategyScript(options.strategyScript),
+      ...validateScannerStrategyScript(options.strategyScript),
+    ];
     if (scriptIssues.length > 0) {
-      throw new Error(`Invalid scanner strategy script: ${scriptIssues.join(", ")}`);
+      throw new Error(`Invalid scanner strategy script: ${[...new Set(scriptIssues)].join(", ")}`);
     }
   }
 
@@ -271,6 +282,7 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   const now = options.now ?? Date.now;
   const runJob = options.runJob ?? createDefaultScanJobRunner();
   const results: ScannerResult[] = [];
+  const multiTimeframeCandidates: ScannerResult[] = [];
   let cursor = 0;
   let completedJobs = 0;
   let failedJobs = 0;
@@ -279,6 +291,11 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   const acceptResult = (result: ScannerResult) => {
     if (!options.strategyScript) {
       results.push(result);
+      return;
+    }
+
+    if (options.strategyScript.timeframePolicy === "MULTI_TIMEFRAME") {
+      multiTimeframeCandidates.push(result);
       return;
     }
 
@@ -325,6 +342,27 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   };
 
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  if (options.strategyScript?.timeframePolicy === "MULTI_TIMEFRAME") {
+    const bySymbol = new Map<string, ScannerResult[]>();
+    for (const candidate of multiTimeframeCandidates) {
+      const group = bySymbol.get(candidate.symbol) ?? [];
+      group.push(candidate);
+      bySymbol.set(candidate.symbol, group);
+    }
+    for (const candidates of bySymbol.values()) {
+      const combined = evaluateMultiTimeframeScannerStrategy(candidates, options.strategyScript);
+      if (!combined?.evaluation.ready) {
+        strategyRejectedJobs += 1;
+        continue;
+      }
+      results.push({
+        ...combined.representative,
+        strategyEvaluation: combined.evaluation,
+      });
+    }
+  }
+
   const unique = new Map<string, ScannerResult>();
   for (const result of results) unique.set(`${result.symbol}:${result.timeframe}`, result);
 

@@ -9,6 +9,7 @@ import {
   SCANNER_STRATEGY_SELECTION_EVENT,
   STRATEGY_SCRIPT_LIBRARY_EVENT,
 } from "@/features/strategy/strategyScriptLibrary";
+import { scannerStrategyTimeframes } from "./scannerStrategy";
 import {
   DEFAULT_SCANNER_TIMEFRAMES,
   MARKET_SCANNER_MAX_CONTRACTS,
@@ -91,6 +92,10 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
     if (abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
+    // A manual scan must observe the newest closed candle. Keep cache only
+    // inside this scan so retry passes can reuse successful jobs without ever
+    // returning a result from an earlier button press after a candle closes.
+    cacheRef.current.clear();
     publishedProgressRef.current = 0;
     setRunning(true);
     setProgress(0);
@@ -98,6 +103,13 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
     setNotice(undefined);
 
     try {
+      const strategyTimeframes = activeStrategy?.timeframePolicy === "MULTI_TIMEFRAME"
+        ? scannerStrategyTimeframes(activeStrategy)
+        : [];
+      if (activeStrategy?.timeframePolicy === "MULTI_TIMEFRAME" && strategyTimeframes.length < 2) {
+        throw new Error("Bộ lọc nhiều khung thời gian cần ít nhất 2 khung hợp lệ.");
+      }
+
       let rankingNotice: string | undefined;
       const rankedContracts = await fetchFuturesTickers({ signal: controller.signal })
         .then((tickers) => rankScannerContracts(contracts, tickers, contracts.length))
@@ -108,7 +120,9 @@ export function useMarketScanner(contracts: BinanceFuturesContract[], strategySc
         });
       if (controller.signal.aborted) return;
 
-      const scanTimeframes: readonly Timeframe[] = requestedTimeframe ? [requestedTimeframe] : DEFAULT_SCANNER_TIMEFRAMES;
+      const scanTimeframes: readonly Timeframe[] = strategyTimeframes.length > 0
+        ? strategyTimeframes
+        : requestedTimeframe ? [requestedTimeframe] : DEFAULT_SCANNER_TIMEFRAMES;
       const totalJobs = rankedContracts.length * scanTimeframes.length;
       const mergedResults = new Map<string, ScannerResult>();
       let remainingFailedJobs = 0;
