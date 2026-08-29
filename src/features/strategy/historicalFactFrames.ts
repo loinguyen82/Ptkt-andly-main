@@ -1,6 +1,7 @@
 import { buildFourTabTrainingSnapshot } from "@/calibration/four-tab-training-builder";
 import { confirmedCandles, type Candle } from "@/core/types";
 import type { StrategyFactFrame, StrategyReplayBar } from "./strategyTester";
+import { fourTabBoundaryLifecycleFacts } from "./fourTabBoundaryLifecycle";
 import { fourTabStrategyFacts, fourTabStrategySnapshotIds } from "./fourTabStrategyFacts";
 
 export interface HistoricalFactFrameBuildInput {
@@ -135,9 +136,13 @@ export function buildProtectedHistoricalFactFrames(input: HistoricalFactFrameBui
       continue;
     }
 
+    const lifecycleFacts = fourTabBoundaryLifecycleFacts(
+      built.snapshot,
+      seriesAtCutoff[timeframe] ?? [],
+    );
     frames.push({
       candleCutoff: cutoff,
-      facts: fourTabStrategyFacts(built.snapshot, candle.close),
+      facts: fourTabStrategyFacts(built.snapshot, candle.close, lifecycleFacts),
       snapshotIds: fourTabStrategySnapshotIds(built.snapshot),
     });
   }
