@@ -60,8 +60,11 @@ describe("chart pattern adapter", () => {
   });
 
   it("does not create route evidence or objects when no actionable pattern remains", () => {
-    const empty = snapshot("IN_FORCE");
-    empty.payload = { ...empty.payload!, patterns: [] };
+    const source = snapshot("IN_FORCE");
+    const empty: EngineSnapshot<ChartPatternSnapshot> = {
+      ...source,
+      payload: { ...source.payload!, patterns: [] },
+    };
     expect(adaptChartPatterns(empty)).toEqual({ levels: [], evidence: [], objects: [] });
   });
 });
