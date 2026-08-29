@@ -71,15 +71,27 @@ describe("ScannerStrategySelector", () => {
     expect(screen.getByRole("status").textContent).toContain("Đã lưu");
   });
 
+  it("exposes built-in MTF Long and Short presets", () => {
+    render(<ScannerStrategySelector />);
+    const select = screen.getByLabelText("Bộ lọc Strategy Script cho Scanner") as HTMLSelectElement;
+    const values = [...select.options].map((option) => option.value);
+    expect(values).toContain("scanner-mtf-long-1h-4h-v1");
+    expect(values).toContain("scanner-mtf-short-1h-4h-v1");
+  });
+
   it("clones the read-only built-in template without overwriting it", () => {
     render(<ScannerStrategySelector />);
     fireEvent.click(screen.getByRole("button", { name: /Quản lý script/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Nhân bản" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Nhân bản" })[0]!);
 
     const select = screen.getByLabelText("Bộ lọc Strategy Script cho Scanner") as HTMLSelectElement;
     const values = [...select.options].map((option) => option.value).filter(Boolean);
     expect(values).toContain("scanner-confirmed-reaction-v1");
-    expect(values.some((value) => value !== "scanner-confirmed-reaction-v1")).toBe(true);
+    expect(values.some((value) => ![
+      "scanner-confirmed-reaction-v1",
+      "scanner-mtf-long-1h-4h-v1",
+      "scanner-mtf-short-1h-4h-v1",
+    ].includes(value))).toBe(true);
     expect(screen.getByRole("status").textContent).toContain("bản sao");
   });
 
@@ -92,6 +104,6 @@ describe("ScannerStrategySelector", () => {
 
     expect(screen.getByRole("alert").textContent).toContain("JSON không hợp lệ");
     const select = screen.getByLabelText("Bộ lọc Strategy Script cho Scanner") as HTMLSelectElement;
-    expect([...select.options].filter((option) => option.value)).toHaveLength(1);
+    expect([...select.options].filter((option) => option.value)).toHaveLength(3);
   });
 });
