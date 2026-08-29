@@ -82,8 +82,9 @@ export default function PaperStrategyBotRuntime() {
   }, [account, session?.bot.id, session?.state.lastEvaluatedCutoff, snapshot]);
 
   useEffect(() => {
-    if (!session) return undefined;
-    const key = botSeriesKey(session.bot.apiSymbol, session.bot.timeframe);
+    const active = loadPaperStrategyBotSession();
+    if (!active) return undefined;
+    const key = botSeriesKey(active.bot.apiSymbol, active.bot.timeframe);
 
     const processPending = () => {
       const current = loadPaperStrategyBotSession();
