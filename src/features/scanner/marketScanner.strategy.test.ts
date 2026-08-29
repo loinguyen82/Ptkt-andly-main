@@ -52,6 +52,37 @@ function scoreScript(id: string, minimum: number): StrategyScript {
   };
 }
 
+function mtfScript(): StrategyScript {
+  return {
+    version: 1,
+    id: "mtf-1h-4h",
+    name: "MTF 1H + 4H",
+    mode: "ALL",
+    entrySide: "LONG",
+    timeframePolicy: "MULTI_TIMEFRAME",
+    conditions: [
+      {
+        id: "score-1h",
+        label: "1H score >= 70",
+        fact: "scanner.score",
+        timeframe: "1H",
+        operator: "GTE",
+        value: 70,
+        required: true,
+      },
+      {
+        id: "score-4h",
+        label: "4H score >= 65",
+        fact: "scanner.score",
+        timeframe: "4H",
+        operator: "GTE",
+        value: 65,
+        required: true,
+      },
+    ],
+  };
+}
+
 describe("market scanner Strategy Script integration", () => {
   it("evaluates cached scanner results after the base cache so scripts cannot contaminate cache state", async () => {
     const cache = new MarketScannerCache();
@@ -103,5 +134,69 @@ describe("market scanner Strategy Script integration", () => {
     expect(summary.results).toEqual([]);
     expect(summary.strategyRejectedJobs).toBe(1);
     expect(summary.failedJobs).toBe(0);
+  });
+
+  it("combines timeframe jobs into one symbol result for MTF scripts", async () => {
+    const runJob = vi.fn(async (job: { timeframe: "1H" | "4H" }) => (
+      job.timeframe === "1H"
+        ? baseResult
+        : {
+            ...baseResult,
+            timeframe: "4H" as const,
+            score: 74,
+            price: 64_700,
+            distancePercent: 0.6,
+            provenance: {
+              candleCutoff: 1_900_000,
+              snapshotIds: ["trendline:btc:4h:1900000"],
+            },
+          }
+    ));
+
+    const summary = await runMarketScan({
+      contracts: [contract],
+      scanTimeframes: ["1H", "4H"],
+      signal: new AbortController().signal,
+      runJob,
+      strategyScript: mtfScript(),
+    });
+
+    expect(runJob).toHaveBeenCalledTimes(2);
+    expect(summary.results).toHaveLength(1);
+    expect(summary.strategyRejectedJobs).toBe(0);
+    expect(summary.results[0].timeframe).toBe("1H");
+    expect(summary.results[0].strategyEvaluation?.context.timeframe).toBe("1H+4H");
+    expect(summary.results[0].strategyEvaluation?.context.candleCutoff).toBe(1_900_000);
+    expect(summary.results[0].strategyEvaluation?.context.snapshotIds).toEqual([
+      "trendline:btc:1h:1800000",
+      "trendline:btc:4h:1900000",
+    ]);
+  });
+
+  it("rejects the whole symbol when one required MTF condition fails", async () => {
+    const runJob = vi.fn(async (job: { timeframe: "1H" | "4H" }) => (
+      job.timeframe === "1H"
+        ? baseResult
+        : {
+            ...baseResult,
+            timeframe: "4H" as const,
+            score: 60,
+            provenance: {
+              candleCutoff: 1_900_000,
+              snapshotIds: ["trendline:btc:4h:1900000"],
+            },
+          }
+    ));
+
+    const summary = await runMarketScan({
+      contracts: [contract],
+      scanTimeframes: ["1H", "4H"],
+      signal: new AbortController().signal,
+      runJob,
+      strategyScript: mtfScript(),
+    });
+
+    expect(summary.results).toEqual([]);
+    expect(summary.strategyRejectedJobs).toBe(1);
   });
 });
