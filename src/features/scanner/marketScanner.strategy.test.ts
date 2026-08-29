@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BinanceFuturesContract } from "@/api/binanceFutures";
 import type { StrategyScript } from "@/features/strategy/strategyScript";
-import { MarketScannerCache, runMarketScan, type ScannerResult } from "./marketScanner";
+import { MarketScannerCache, runMarketScan, type MarketScanJob, type ScannerResult } from "./marketScanner";
 
 const contract: BinanceFuturesContract = {
   apiSymbol: "BTCUSDT",
@@ -137,7 +137,7 @@ describe("market scanner Strategy Script integration", () => {
   });
 
   it("combines timeframe jobs into one symbol result for MTF scripts", async () => {
-    const runJob = vi.fn(async (job: { timeframe: "1H" | "4H" }) => (
+    const runJob = vi.fn(async (job: MarketScanJob) => (
       job.timeframe === "1H"
         ? baseResult
         : {
@@ -174,7 +174,7 @@ describe("market scanner Strategy Script integration", () => {
   });
 
   it("rejects the whole symbol when one required MTF condition fails", async () => {
-    const runJob = vi.fn(async (job: { timeframe: "1H" | "4H" }) => (
+    const runJob = vi.fn(async (job: MarketScanJob) => (
       job.timeframe === "1H"
         ? baseResult
         : {
