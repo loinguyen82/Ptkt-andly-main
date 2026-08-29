@@ -11,6 +11,7 @@ import { evaluateStrategyScript, type StrategyScript } from "./strategyScript";
 import {
   evaluateFourTabStrategyScript,
   matchingClosedMarketClose,
+  resetFourTabStrategyFactHistory,
 } from "./smartChecklistStrategy";
 
 function cluster(id: string, low: number, high: number): LevelCluster {
@@ -76,7 +77,10 @@ function script(fact: string = FOUR_TAB_STRATEGY_FACTS.scenarioDirection): Strat
   };
 }
 
-afterEach(() => marketDataStore.reset());
+afterEach(() => {
+  marketDataStore.reset();
+  resetFourTabStrategyFactHistory();
+});
 
 describe("Smart Checklist Strategy parity", () => {
   it("uses the exact same evaluator, facts and provenance as a direct Four-Tab evaluation", () => {
@@ -99,6 +103,57 @@ describe("Smart Checklist Strategy parity", () => {
     expect(checklist.scriptHash).toBe(direct.scriptHash);
     expect(checklist.factsHash).toBe(direct.factsHash);
     expect(checklist.context).toEqual(direct.context);
+  });
+
+  it("retains bounded prior Four-Tab facts for candles-ago conditions and includes historical provenance", () => {
+    const temporal: StrategyScript = {
+      version: 1,
+      id: "four-tab-sequence",
+      name: "Four-Tab sequence",
+      mode: "ALL",
+      entrySide: "BOTH",
+      timeframePolicy: "PRIMARY",
+      conditions: [
+        { id: "past", label: "Bullish two candles ago", fact: FOUR_TAB_STRATEGY_FACTS.scenarioDirection, operator: "EQ", value: "BULLISH", candlesAgo: 2, required: true },
+        { id: "now", label: "Bearish now", fact: FOUR_TAB_STRATEGY_FACTS.scenarioDirection, operator: "EQ", value: "BEARISH", required: true },
+      ],
+    };
+    const first = snapshot({ snapshotId: "snap-1000", asOfCloseTime: 1_000 });
+    const second = snapshot({ snapshotId: "snap-2000", asOfCloseTime: 2_000 });
+    const third = snapshot({
+      snapshotId: "snap-3000",
+      asOfCloseTime: 3_000,
+      decisionScenario: { state: "CONFIRMED", direction: "BEARISH", confidence: "Khá" },
+    });
+
+    expect(evaluateFourTabStrategyScript(temporal, first, 101).items[0].state).toBe("UNKNOWN");
+    expect(evaluateFourTabStrategyScript(temporal, second, 102).items[0].state).toBe("UNKNOWN");
+    const result = evaluateFourTabStrategyScript(temporal, third, 99);
+
+    expect(result.ready).toBe(true);
+    expect(result.items.map((item) => item.actual)).toEqual(["BULLISH", "BEARISH"]);
+    expect(result.context.snapshotIds).toContain("snap-1000");
+    expect(result.context.snapshotIds).toContain("snap-3000");
+  });
+
+  it("does not let a duplicate evaluation at the current cutoff become its own history", () => {
+    const temporal: StrategyScript = {
+      ...script(),
+      id: "one-back",
+      conditions: [{
+        id: "past",
+        label: "Previous bullish",
+        fact: FOUR_TAB_STRATEGY_FACTS.scenarioDirection,
+        operator: "EQ",
+        value: "BULLISH",
+        candlesAgo: 1,
+        required: true,
+      }],
+    };
+    const current = snapshot({ snapshotId: "same-cutoff", asOfCloseTime: 1_000 });
+
+    expect(evaluateFourTabStrategyScript(temporal, current, 101).items[0].state).toBe("UNKNOWN");
+    expect(evaluateFourTabStrategyScript(temporal, current, 101).items[0].state).toBe("UNKNOWN");
   });
 
   it("rejects Scanner-only facts from the Smart Checklist Four-Tab domain", () => {
