@@ -1,6 +1,7 @@
 import {
   fetchFuturesKlines,
   type BinanceFuturesContract,
+  type BinanceFuturesKline,
   type BinanceFuturesTicker,
 } from "@/api/binanceFutures";
 import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
@@ -9,13 +10,16 @@ import { calculateMacd, calculateRsi } from "@/features/analysis/technicalIndica
 import { analyzeTrendlineRuntime } from "@/features/analysis/trendlineRuntime";
 import { autoTrendlineCandle, type Trendline } from "@/spidertrend-auto-trendline";
 import {
+  SCANNER_STRATEGY_FACTS,
   evaluateMultiTimeframeScannerStrategy,
   evaluateScannerStrategy,
   validateScannerStrategyScript,
   type ScannerStrategyProvenance,
 } from "./scannerStrategy";
 import {
+  maxStrategyCandlesAgo,
   validateStrategyScript,
+  type StrategyFactHistoryFrame,
   type StrategyScript,
   type StrategyScriptEvaluation,
 } from "@/features/strategy/strategyScript";
@@ -33,6 +37,7 @@ export interface ScannerResult {
   macd?: number | null;
   volumeRatio?: number;
   provenance?: ScannerStrategyProvenance;
+  factHistory?: readonly StrategyFactHistoryFrame[];
   strategyEvaluation?: StrategyScriptEvaluation;
 }
 
@@ -196,7 +201,32 @@ function abortError(): DOMException {
   return new DOMException("Market scan cancelled", "AbortError");
 }
 
-export function createDefaultScanJobRunner(): ScanJobRunner {
+export function scannerIndicatorFactHistory(
+  candles: readonly BinanceFuturesKline[],
+  timeframe: Timeframe,
+  maximumOffset: number,
+): StrategyFactHistoryFrame[] {
+  if (!Number.isSafeInteger(maximumOffset) || maximumOffset <= 0) return [];
+  const start = Math.max(0, candles.length - 1 - maximumOffset);
+  return candles.slice(start, -1).map((target, relativeIndex) => {
+    const targetIndex = start + relativeIndex;
+    const prefix = candles.slice(0, targetIndex + 1);
+    const baselineVolume = averageVolume(prefix.slice(0, -1));
+    const volumeRatio = baselineVolume && baselineVolume > 0 ? target.volume / baselineVolume : undefined;
+    return {
+      timeframe,
+      candleCutoff: target.closeTime,
+      facts: {
+        [SCANNER_STRATEGY_FACTS.rsi]: calculateRsi(prefix),
+        [SCANNER_STRATEGY_FACTS.macd]: calculateMacd(prefix),
+        [SCANNER_STRATEGY_FACTS.volumeRatio]: volumeRatio,
+      },
+    };
+  });
+}
+
+export function createDefaultScanJobRunner(strategyScript?: StrategyScript): ScanJobRunner {
+  const maximumOffset = strategyScript ? maxStrategyCandlesAgo(strategyScript) : 0;
   return async ({ contract, timeframe }, signal) => {
     const candles = await fetchFuturesKlines(
       contract.apiSymbol,
@@ -235,6 +265,7 @@ export function createDefaultScanJobRunner(): ScanJobRunner {
       rsi: calculateRsi(candles),
       macd: calculateMacd(candles),
       ...(volumeRatio !== undefined && Number.isFinite(volumeRatio) ? { volumeRatio } : {}),
+      ...(maximumOffset > 0 ? { factHistory: scannerIndicatorFactHistory(candles, timeframe, maximumOffset) } : {}),
       provenance: {
         candleCutoff: lastCandle.closeTime,
         snapshotIds: [output.snapshotId],
@@ -280,7 +311,7 @@ export async function runMarketScan(options: RunMarketScanOptions): Promise<Mark
   const positiveTtlMs = options.positiveTtlMs ?? 5 * 60_000;
   const negativeTtlMs = options.negativeTtlMs ?? 60_000;
   const now = options.now ?? Date.now;
-  const runJob = options.runJob ?? createDefaultScanJobRunner();
+  const runJob = options.runJob ?? createDefaultScanJobRunner(options.strategyScript);
   const results: ScannerResult[] = [];
   const multiTimeframeCandidates: ScannerResult[] = [];
   let cursor = 0;

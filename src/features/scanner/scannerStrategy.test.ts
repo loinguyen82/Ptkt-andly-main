@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StrategyScript } from "@/features/strategy/strategyScript";
 import {
+  SCANNER_MAX_CANDLES_AGO,
   evaluateMultiTimeframeScannerStrategy,
   evaluateScannerStrategy,
   scannerStrategyFacts,
@@ -178,6 +179,87 @@ describe("scanner Strategy Script adapter", () => {
     };
     expect(validateScannerStrategyScript(indicatorScript)).toEqual([]);
     expect(evaluateScannerStrategy(candidate, indicatorScript)?.ready).toBe(true);
+  });
+
+  it("evaluates supported indicator conditions at exact prior candle offsets", () => {
+    const temporal: StrategyScript = {
+      version: 1,
+      id: "scanner-rsi-sequence",
+      name: "Scanner RSI sequence",
+      mode: "ALL",
+      entrySide: "BOTH",
+      timeframePolicy: "PRIMARY",
+      conditions: [
+        { id: "past-rsi", label: "RSI < 50 two candles ago", fact: "scanner.rsi", operator: "LT", value: 50, candlesAgo: 2, required: true },
+        { id: "now-rsi", label: "RSI >= 55 now", fact: "scanner.rsi", operator: "GTE", value: 55, required: true },
+      ],
+    };
+    const withHistory: ScannerStrategyCandidate = {
+      ...candidate,
+      factHistory: [
+        { timeframe: "1H", candleCutoff: 1_600_000, facts: { "scanner.rsi": 45 }, snapshotIds: ["indicator-old"] },
+        { timeframe: "1H", candleCutoff: 1_700_000, facts: { "scanner.rsi": 51 } },
+      ],
+    };
+
+    expect(validateScannerStrategyScript(temporal)).toEqual([]);
+    const evaluation = evaluateScannerStrategy(withHistory, temporal);
+    expect(evaluation?.ready).toBe(true);
+    expect(evaluation?.items.map((item) => item.actual)).toEqual([45, 62.5]);
+    expect(evaluation?.context.snapshotIds).toContain("indicator-old");
+  });
+
+  it("keeps missing scanner offset history UNKNOWN instead of substituting the current indicator", () => {
+    const temporal: StrategyScript = {
+      version: 1,
+      id: "scanner-missing-history",
+      name: "Scanner missing history",
+      mode: "ALL",
+      entrySide: "BOTH",
+      timeframePolicy: "PRIMARY",
+      conditions: [{
+        id: "past-rsi",
+        label: "RSI < 50 two candles ago",
+        fact: "scanner.rsi",
+        operator: "LT",
+        value: 50,
+        candlesAgo: 2,
+        required: true,
+      }],
+    };
+    const evaluation = evaluateScannerStrategy({
+      ...candidate,
+      factHistory: [{ timeframe: "1H", candleCutoff: 1_700_000, facts: { "scanner.rsi": 45 } }],
+    }, temporal);
+
+    expect(evaluation?.items[0].state).toBe("UNKNOWN");
+    expect(evaluation?.ready).toBe(false);
+  });
+
+  it("limits offsets to cheap indicator facts and a bounded Scanner history depth", () => {
+    const unsupported: StrategyScript = {
+      ...script,
+      conditions: [{ ...script.conditions[0], candlesAgo: 1 }],
+    };
+    const tooDeep: StrategyScript = {
+      version: 1,
+      id: "too-deep",
+      name: "Too deep",
+      mode: "ALL",
+      entrySide: "BOTH",
+      timeframePolicy: "PRIMARY",
+      conditions: [{
+        id: "rsi",
+        label: "Old RSI",
+        fact: "scanner.rsi",
+        operator: "LT",
+        value: 50,
+        candlesAgo: SCANNER_MAX_CANDLES_AGO + 1,
+      }],
+    };
+
+    expect(validateScannerStrategyScript(unsupported)).toContain("SCANNER_OFFSET_UNSUPPORTED_FACT:score");
+    expect(validateScannerStrategyScript(tooDeep)).toContain("SCANNER_OFFSET_TOO_DEEP:rsi");
   });
 
   it("accepts exact-cutoff immutable lifecycle facts and scopes them per timeframe", () => {

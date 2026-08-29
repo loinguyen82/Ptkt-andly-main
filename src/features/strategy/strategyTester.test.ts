@@ -103,6 +103,34 @@ describe("Strategy Tester kernel", () => {
     expect(result.evaluatedCutoffs).toBe(bars.length);
   });
 
+  it("replays sequence conditions at the exact candles-ago position without compressing missing frames", () => {
+    const temporal: StrategyScript = {
+      version: 1,
+      id: "sequence",
+      name: "Sequence",
+      mode: "ALL",
+      entrySide: "LONG",
+      timeframePolicy: "PRIMARY",
+      conditions: [
+        { id: "past", label: "Past low", fact: "momentum", operator: "EQ", value: "LOW", candlesAgo: 2, required: true },
+        { id: "now", label: "Current high", fact: "momentum", operator: "EQ", value: "HIGH", required: true },
+      ],
+    };
+    const completeFrames: StrategyFactFrame[] = bars.map((bar) => ({
+      candleCutoff: bar.closeTime,
+      facts: { momentum: bar.closeTime === 199 ? "LOW" : bar.closeTime === 399 ? "HIGH" : "MID" },
+      snapshotIds: [`snapshot-${bar.closeTime}`],
+    }));
+    const missingExactPast = completeFrames.filter((frame) => frame.candleCutoff !== 199);
+
+    const pass = runStrategyTester({ symbol: "BTCUSDT", timeframe: "1H", direction: "LONG", entryScript: temporal }, bars, completeFrames);
+    const failClosed = runStrategyTester({ symbol: "BTCUSDT", timeframe: "1H", direction: "LONG", entryScript: temporal }, bars, missingExactPast);
+
+    expect(pass.trades).toHaveLength(1);
+    expect(pass.trades[0]).toMatchObject({ signalCutoff: 399, entryTime: 400 });
+    expect(failClosed.trades).toHaveLength(0);
+  });
+
   it("applies adverse per-side slippage and round-trip trade cost deterministically", () => {
     const config = {
       symbol: "BTCUSDT",

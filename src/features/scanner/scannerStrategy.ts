@@ -4,6 +4,7 @@ import { boundaryLifecycleFacts } from "@/features/strategy/boundaryLifecycleFac
 import type { StrategyFacts } from "@/features/strategy/ruleEngine";
 import {
   evaluateStrategyScript,
+  type StrategyFactHistoryFrame,
   type StrategyScript,
   type StrategyScriptEvaluation,
 } from "@/features/strategy/strategyScript";
@@ -30,7 +31,13 @@ export const SCANNER_STRATEGY_FACTS = {
   boundaryLastTouchedAt: "boundary.candidate.lastTouchedAt",
 } as const;
 
+export const SCANNER_MAX_CANDLES_AGO = 50;
 const SCANNER_FACT_SET = new Set<string>(Object.values(SCANNER_STRATEGY_FACTS));
+const SCANNER_OFFSET_FACT_SET = new Set<string>([
+  SCANNER_STRATEGY_FACTS.rsi,
+  SCANNER_STRATEGY_FACTS.macd,
+  SCANNER_STRATEGY_FACTS.volumeRatio,
+]);
 const SCANNER_TIMEFRAME_ORDER: readonly Timeframe[] = [
   "1M", "5M", "15M", "30M", "1H", "2H", "4H", "6H", "8H", "12H", "1D", "1W",
 ];
@@ -54,6 +61,8 @@ export interface ScannerStrategyCandidate {
   macd?: number | null;
   volumeRatio?: number;
   provenance?: ScannerStrategyProvenance;
+  /** Prior exact candle facts for supported temporal indicators. */
+  factHistory?: readonly StrategyFactHistoryFrame[];
   /**
    * Only immutable zone-backed scanner sources may supply this. Dynamic
    * trendline candidates intentionally leave it undefined because replaying a
@@ -132,6 +141,13 @@ export function validateScannerStrategyScript(script: StrategyScript): string[] 
       issues.push(`UNSUPPORTED_SCANNER_FACT:${condition.id}`);
       continue;
     }
+    const candlesAgo = condition.candlesAgo ?? 0;
+    if (candlesAgo > 0 && !SCANNER_OFFSET_FACT_SET.has(condition.fact)) {
+      issues.push(`SCANNER_OFFSET_UNSUPPORTED_FACT:${condition.id}`);
+    }
+    if (candlesAgo > SCANNER_MAX_CANDLES_AGO) {
+      issues.push(`SCANNER_OFFSET_TOO_DEEP:${condition.id}`);
+    }
     const timeframe = condition.timeframe?.trim();
     if (timeframe && !SCANNER_TIMEFRAME_SET.has(timeframe)) {
       issues.push(`UNSUPPORTED_SCANNER_TIMEFRAME:${condition.id}`);
@@ -168,6 +184,7 @@ export function evaluateScannerStrategy(
       candleCutoff: candidate.provenance.candleCutoff,
       snapshotIds: candidate.provenance.snapshotIds,
     },
+    candidate.factHistory ?? [],
   );
 }
 
@@ -205,6 +222,7 @@ export function evaluateMultiTimeframeScannerStrategy(
       candleCutoff: Math.max(...provenance.map((item) => item.candleCutoff)),
       snapshotIds: provenance.flatMap((item) => item.snapshotIds),
     },
+    complete.flatMap((candidate) => candidate.factHistory ?? []),
   );
 
   return { representative, evaluation };

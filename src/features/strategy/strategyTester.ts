@@ -2,7 +2,9 @@ import { fingerprint } from "@/core/fingerprint";
 import type { StrategyFacts } from "./ruleEngine";
 import {
   evaluateStrategyScript,
+  maxStrategyCandlesAgo,
   strategyScriptHash,
+  type StrategyFactHistoryFrame,
   type StrategyScript,
   type StrategyScriptEvaluation,
 } from "./strategyScript";
@@ -158,18 +160,39 @@ function tradeGrossReturn(direction: StrategyTesterDirection, entryPrice: number
     : (entryPrice - exitPrice) / entryPrice;
 }
 
+function factHistoryBefore(
+  bars: readonly StrategyReplayBar[],
+  framesByCutoff: ReadonlyMap<number, StrategyFactFrame>,
+  currentIndex: number,
+  timeframe: string,
+  maximumOffset: number,
+): StrategyFactHistoryFrame[] {
+  if (maximumOffset <= 0) return [];
+  const start = Math.max(0, currentIndex - maximumOffset);
+  return bars.slice(start, currentIndex).map((bar) => {
+    const frame = framesByCutoff.get(bar.closeTime);
+    return {
+      timeframe,
+      candleCutoff: bar.closeTime,
+      facts: frame?.facts ?? {},
+      snapshotIds: frame?.snapshotIds,
+    };
+  });
+}
+
 function makeEvaluation(
   script: StrategyScript,
   frame: StrategyFactFrame,
   symbol: string,
   timeframe: string,
+  history: readonly StrategyFactHistoryFrame[],
 ): StrategyScriptEvaluation {
   return evaluateStrategyScript(script, frame.facts, {
     symbol,
     timeframe,
     candleCutoff: frame.candleCutoff,
     snapshotIds: frame.snapshotIds,
-  });
+  }, history);
 }
 
 export function runStrategyTester(
@@ -184,6 +207,10 @@ export function runStrategyTester(
   validateBars(bars);
   const framesByCutoff = validateFrames(bars, frames);
   assertScriptDirection(config.entryScript, config.direction, "entry");
+  const maximumOffset = Math.max(
+    maxStrategyCandlesAgo(config.entryScript),
+    config.exitScript ? maxStrategyCandlesAgo(config.exitScript) : 0,
+  );
 
   const tradeCostFraction = (config.tradeCostPercentPerSide ?? 0) / 100;
   const slippageFraction = (config.slippagePercentPerSide ?? 0) / 100;
@@ -285,11 +312,12 @@ export function runStrategyTester(
     const frame = framesByCutoff.get(bar.closeTime);
     if (!frame) continue;
     evaluatedCutoffs += 1;
+    const history = factHistoryBefore(bars, framesByCutoff, index, timeframe, maximumOffset);
 
     if (openTrade) {
       const barsHeldOnClose = index - openTrade.entryIndex + 1;
       if (config.exitScript) {
-        const exitEvaluation = makeEvaluation(config.exitScript, frame, symbol, timeframe);
+        const exitEvaluation = makeEvaluation(config.exitScript, frame, symbol, timeframe, history);
         if (exitEvaluation.ready) {
           if (index + 1 < bars.length) {
             closeTrade(index + 1, "SCRIPT", bar.closeTime, exitEvaluation.evaluationId);
@@ -304,7 +332,7 @@ export function runStrategyTester(
       continue;
     }
 
-    const entryEvaluation = makeEvaluation(config.entryScript, frame, symbol, timeframe);
+    const entryEvaluation = makeEvaluation(config.entryScript, frame, symbol, timeframe, history);
     if (!entryEvaluation.ready) continue;
     if (index + 1 >= bars.length) {
       skippedEntrySignalsWithoutNextBar += 1;

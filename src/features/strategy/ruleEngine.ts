@@ -30,6 +30,8 @@ export interface StrategyCondition {
    * backward compatible.
    */
   timeframe?: string;
+  /** Number of closed candles before the current fact frame. Zero/current is the default. */
+  candlesAgo?: number;
 }
 
 export interface RuleEvaluation {
@@ -48,6 +50,8 @@ export interface ChecklistEvaluation {
   unknown: number;
   blockingFailures: string[];
 }
+
+export type StrategyFactResolver = (condition: StrategyCondition, defaultFactKey: string) => FactValue;
 
 function isComparableNumber(value: FactValue): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -98,13 +102,18 @@ function compare(condition: StrategyCondition, actual: FactValue): RuleState {
   }
 }
 
-function factKey(condition: StrategyCondition): string {
+export function strategyConditionFactKey(condition: StrategyCondition): string {
   const timeframe = condition.timeframe?.trim();
   return timeframe ? `${timeframe}:${condition.fact}` : condition.fact;
 }
 
-export function evaluateCondition(condition: StrategyCondition, facts: StrategyFacts): RuleEvaluation {
-  const actual = facts[factKey(condition)];
+export function evaluateCondition(
+  condition: StrategyCondition,
+  facts: StrategyFacts,
+  resolveFact?: StrategyFactResolver,
+): RuleEvaluation {
+  const key = strategyConditionFactKey(condition);
+  const actual = resolveFact ? resolveFact(condition, key) : facts[key];
   return {
     condition,
     actual,
@@ -115,9 +124,9 @@ export function evaluateCondition(condition: StrategyCondition, facts: StrategyF
 export function evaluateChecklist(
   conditions: StrategyCondition[],
   facts: StrategyFacts,
-  options: { minScore?: number; minCoverage?: number } = {},
+  options: { minScore?: number; minCoverage?: number; resolveFact?: StrategyFactResolver } = {},
 ): ChecklistEvaluation {
-  const items = conditions.map((condition) => evaluateCondition(condition, facts));
+  const items = conditions.map((condition) => evaluateCondition(condition, facts, options.resolveFact));
   const totalWeight = conditions.reduce((sum, condition) => sum + Math.max(condition.weight ?? 1, 0), 0);
   const knownWeight = items.reduce(
     (sum, item) => item.state === "UNKNOWN" ? sum : sum + Math.max(item.condition.weight ?? 1, 0),

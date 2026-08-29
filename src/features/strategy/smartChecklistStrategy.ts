@@ -17,9 +17,39 @@ import {
 } from "./fourTabStrategyFacts";
 import {
   evaluateStrategyScript,
+  type StrategyFactHistoryFrame,
   type StrategyScript,
   type StrategyScriptEvaluation,
 } from "./strategyScript";
+
+const MAX_LIVE_FOUR_TAB_FACT_FRAMES = 128;
+const liveFourTabFactHistory = new Map<string, StrategyFactHistoryFrame[]>();
+
+function factHistoryKey(snapshot: FourTabAnalysisSnapshot): string {
+  return `${snapshot.symbol.trim().toUpperCase()}:${snapshot.primaryTimeframe.trim()}`;
+}
+
+function priorFactHistory(snapshot: FourTabAnalysisSnapshot): StrategyFactHistoryFrame[] {
+  return (liveFourTabFactHistory.get(factHistoryKey(snapshot)) ?? [])
+    .filter((frame) => frame.candleCutoff < snapshot.asOfCloseTime)
+    .map((frame) => ({ ...frame, facts: { ...frame.facts }, snapshotIds: frame.snapshotIds ? [...frame.snapshotIds] : undefined }));
+}
+
+function rememberFactFrame(snapshot: FourTabAnalysisSnapshot, frame: StrategyFactHistoryFrame): void {
+  const key = factHistoryKey(snapshot);
+  const next = [
+    ...(liveFourTabFactHistory.get(key) ?? []).filter((item) => item.candleCutoff !== frame.candleCutoff),
+    frame,
+  ]
+    .sort((left, right) => left.candleCutoff - right.candleCutoff)
+    .slice(-MAX_LIVE_FOUR_TAB_FACT_FRAMES);
+  liveFourTabFactHistory.set(key, next);
+}
+
+/** Test/runtime hygiene helper; live history is intentionally in-memory only. */
+export function resetFourTabStrategyFactHistory(): void {
+  liveFourTabFactHistory.clear();
+}
 
 export function evaluateFourTabStrategyScript(
   script: StrategyScript,
@@ -37,16 +67,28 @@ export function evaluateFourTabStrategyScript(
   }
 
   const lifecycleFacts = fourTabBoundaryLifecycleFacts(snapshot, matchingClosedMarketHistory(snapshot));
-  return evaluateStrategyScript(
+  const facts = fourTabStrategyFacts(snapshot, closedMarketClose, lifecycleFacts);
+  const snapshotIds = fourTabStrategySnapshotIds(snapshot);
+  const history = priorFactHistory(snapshot);
+  const evaluation = evaluateStrategyScript(
     script,
-    fourTabStrategyFacts(snapshot, closedMarketClose, lifecycleFacts),
+    facts,
     {
       symbol: snapshot.symbol,
       timeframe: snapshot.primaryTimeframe,
       candleCutoff: snapshot.asOfCloseTime,
-      snapshotIds: fourTabStrategySnapshotIds(snapshot),
+      snapshotIds,
     },
+    history,
   );
+
+  rememberFactFrame(snapshot, {
+    timeframe: snapshot.primaryTimeframe,
+    candleCutoff: snapshot.asOfCloseTime,
+    facts: { ...facts },
+    snapshotIds: [...snapshotIds],
+  });
+  return evaluation;
 }
 
 function appTimeframe(value: string): Timeframe | undefined {
