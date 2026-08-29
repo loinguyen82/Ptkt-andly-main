@@ -74,7 +74,8 @@ export function calculateAnchoredVolumeProfile(
     ...(policy.valueFraction !== undefined ? { valueFraction: policy.valueFraction } : {}),
     ...(lowerCandles ? { lowerCandles } : {}),
   });
-  if (profile.payload.source === "UNAVAILABLE") return empty(profile.snapshotId);
+  const profilePayload = profile.payload;
+  if (!profilePayload || profilePayload.source === "UNAVAILABLE") return empty(profile.snapshotId);
 
   return buildSnapshot({
     engineId: "ANCHORED_VOLUME_PROFILE",
@@ -83,7 +84,7 @@ export function calculateAnchoredVolumeProfile(
     asOfCloseTime: context.asOfCloseTime,
     config: normalizedConfig(policy, profile.snapshotId),
     payload: {
-      ...profile.payload,
+      ...profilePayload,
       anchorType: policy.anchor.type,
       anchorCloseTime: anchorCandle.closeTime,
       anchorIndex,
