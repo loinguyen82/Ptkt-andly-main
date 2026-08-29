@@ -8,6 +8,7 @@ import {
 import {
   createMarketSeriesKey,
   marketDataStore,
+  type MarketSeriesKey,
 } from "@/features/market/market-data-store";
 import { fourTabBoundaryLifecycleFacts } from "./fourTabBoundaryLifecycle";
 import {
@@ -99,15 +100,23 @@ function binanceApiSymbol(displaySymbol: string): string {
   return displaySymbol.replace(/[^a-z0-9]/giu, "").toUpperCase();
 }
 
-/** Exact closed primary history through the Four-Tab cutoff; never includes forming candles. */
-export function matchingClosedMarketHistory(snapshot: FourTabAnalysisSnapshot): Candle[] {
+/** Exact Binance market series backing the current Four-Tab primary snapshot. */
+export function fourTabMarketSeriesKey(snapshot: FourTabAnalysisSnapshot): MarketSeriesKey | undefined {
   const timeframe = appTimeframe(snapshot.primaryTimeframe);
   const apiSymbol = binanceApiSymbol(snapshot.symbol);
-  if (!timeframe || !apiSymbol || !Number.isSafeInteger(snapshot.asOfCloseTime) || snapshot.asOfCloseTime <= 0) {
+  if (!timeframe || !apiSymbol) return undefined;
+  return createMarketSeriesKey(apiSymbol, binanceIntervalByTimeframe[timeframe]);
+}
+
+/** Exact closed primary history through the Four-Tab cutoff; never includes forming candles. */
+export function matchingClosedMarketHistory(snapshot: FourTabAnalysisSnapshot): Candle[] {
+  if (!Number.isSafeInteger(snapshot.asOfCloseTime) || snapshot.asOfCloseTime <= 0) {
     return [];
   }
 
-  const key = createMarketSeriesKey(apiSymbol, binanceIntervalByTimeframe[timeframe]);
+  const key = fourTabMarketSeriesKey(snapshot);
+  if (!key) return [];
+
   const candles = marketDataStore
     .getSnapshot(key)
     .closed

@@ -24,6 +24,12 @@ import {
   type DemoFuturesAccount,
   type PlaceDemoOrderInput,
 } from "./demoFuturesEngine";
+import {
+  clearDemoFuturesLocalAuthority,
+  DEMO_FUTURES_LOCAL_AUTHORITY_KEY,
+  enableDemoFuturesLocalAuthority,
+  hasDemoFuturesLocalAuthority,
+} from "./demoFuturesAuthority";
 import type { RemoteDemoAccountResponse, SupabaseDemoFuturesBackend } from "./remoteDemoFutures";
 
 type DemoCloudModule = {
@@ -49,11 +55,17 @@ function loadDemoCloudModule(): Promise<DemoCloudModule> {
   return loading;
 }
 
+export interface DemoLocalOnlyTransactionResult<T> {
+  account: DemoFuturesAccount;
+  value: T;
+}
+
 export interface DemoFuturesCommands {
   applyMarketTick: (symbol: string, markPrice: number) => void;
   placeOrder: (input: PlaceDemoOrderInput) => "FILLED" | "OPEN" | "EXPIRED";
   cancelOrder: (orderId: string) => void;
   closePosition: (positionId: string, price: number, reason?: DemoCloseReason) => void;
+  runLocalOnlyTransaction: <T>(operation: (account: DemoFuturesAccount) => DemoLocalOnlyTransactionResult<T>) => T;
   resetAccount: () => void;
 }
 
@@ -130,6 +142,7 @@ export function useDemoFutures(symbol: string, markPrice: number): DemoFuturesCo
   const cloudBackendRef = useRef<InstanceType<typeof SupabaseDemoFuturesBackend>>();
   const cloudQueueRef = useRef<Promise<void>>(Promise.resolve());
   const cloudEnabledRef = useRef(false);
+  const localOnlyAuthorityRef = useRef(hasDemoFuturesLocalAuthority());
   const localRevisionRef = useRef(0);
   const persistTimerRef = useRef<number | undefined>();
   const persistPendingRef = useRef(false);
@@ -179,6 +192,7 @@ export function useDemoFutures(symbol: string, markPrice: number): DemoFuturesCo
   }, [cancelScheduledPersist, persistAccount, schedulePersist]);
 
   const adoptCloudAccount = useCallback((next: DemoFuturesAccount) => {
+    if (localOnlyAuthorityRef.current) return;
     accountRef.current = next;
     cancelScheduledPersist();
     persistAccount(next);
@@ -186,16 +200,16 @@ export function useDemoFutures(symbol: string, markPrice: number): DemoFuturesCo
   }, [cancelScheduledPersist, persistAccount]);
 
   const queueCloudOperation = useCallback((operation: (backend: InstanceType<typeof SupabaseDemoFuturesBackend>) => Promise<RemoteDemoAccountResponse>, revision: number) => {
-    if (!cloudEnabledRef.current || !cloudBackendRef.current) return;
+    if (localOnlyAuthorityRef.current || !cloudEnabledRef.current || !cloudBackendRef.current) return;
     cloudQueueRef.current = cloudQueueRef.current
       .then(async () => {
         try {
           const backend = cloudBackendRef.current;
-          if (!cloudEnabledRef.current || !backend) return;
+          if (localOnlyAuthorityRef.current || !cloudEnabledRef.current || !backend) return;
           const response = await operation(backend);
           // Ignore an older response if a newer local action already exists;
           // the queued newer operation will publish the authoritative state.
-          if (revision === localRevisionRef.current) adoptCloudAccount(response.account);
+          if (!localOnlyAuthorityRef.current && revision === localRevisionRef.current) adoptCloudAccount(response.account);
         } catch {
           // Local persistence remains the safe fallback when the cloud is
           // unavailable or its session expires.
@@ -211,7 +225,12 @@ export function useDemoFutures(symbol: string, markPrice: number): DemoFuturesCo
       persistAccount(accountRef.current);
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== DEMO_FUTURES_STORAGE_KEY || !event.newValue) return;
+      if (event.key === DEMO_FUTURES_LOCAL_AUTHORITY_KEY) {
+        localOnlyAuthorityRef.current = event.newValue === "STRATEGY_BOT";
+        if (localOnlyAuthorityRef.current) cloudEnabledRef.current = false;
+        return;
+      }
+      if (event.key !== DEMO_FUTURES_STORAGE_KEY || !event.newValue || localOnlyAuthorityRef.current) return;
       try {
         const parsed: unknown = JSON.parse(event.newValue);
         if (!isDemoFuturesAccount(parsed)) return;
@@ -236,16 +255,20 @@ export function useDemoFutures(symbol: string, markPrice: number): DemoFuturesCo
   useEffect(() => {
     let active = true;
     const loadCloudAccount = async () => {
+      if (localOnlyAuthorityRef.current) {
+        cloudEnabledRef.current = false;
+        return;
+      }
       const revisionAtStart = localRevisionRef.current;
       const { ensureSupabaseSession, SupabaseDemoFuturesBackend } = await loadDemoCloudModule();
-      if (!active) return;
+      if (!active || localOnlyAuthorityRef.current) return;
       const session = await ensureSupabaseSession();
-      if (!active || !session) return;
+      if (!active || !session || localOnlyAuthorityRef.current) return;
       try {
         const backend = new SupabaseDemoFuturesBackend();
         cloudBackendRef.current = backend;
         const response = await backend.account();
-        if (!active) return;
+        if (!active || localOnlyAuthorityRef.current) return;
         const local = accountRef.current;
         if (revisionAtStart !== localRevisionRef.current) {
           cloudEnabledRef.current = false;
@@ -258,7 +281,7 @@ export function useDemoFutures(symbol: string, markPrice: number): DemoFuturesCo
           // Migrate an existing local wallet into a brand-new cloud account;
           // never overwrite a non-empty cloud wallet with local state.
           const migrated = await backend.sync(local, response.version).catch(() => undefined);
-          if (active && migrated) adoptCloudAccount(migrated.account);
+          if (active && migrated && !localOnlyAuthorityRef.current) adoptCloudAccount(migrated.account);
           else cloudEnabledRef.current = false;
         }
       } catch {
@@ -497,11 +520,29 @@ export function useDemoFutures(symbol: string, markPrice: number): DemoFuturesCo
     queueCloudOperation((backend) => backend.closePosition(positionId, reason), localRevisionRef.current);
   }, [commitAccount, queueCloudOperation]);
 
+  const runLocalOnlyTransaction: DemoFuturesCommands["runLocalOnlyTransaction"] = useCallback((operation) => {
+    const previous = accountRef.current;
+    const result = operation(previous);
+    if (!result || !isDemoFuturesAccount(result.account)) {
+      throw new Error("Local-only paper transaction returned an invalid account");
+    }
+    if (result.account !== previous) {
+      localOnlyAuthorityRef.current = true;
+      enableDemoFuturesLocalAuthority();
+      cloudEnabledRef.current = false;
+      commitAccount(result.account);
+    }
+    return result.value;
+  }, [commitAccount]);
+
   const resetAccount = useCallback(() => {
+    localOnlyAuthorityRef.current = false;
+    clearDemoFuturesLocalAuthority();
+    if (cloudBackendRef.current) cloudEnabledRef.current = true;
     commitAccount(createDemoFuturesAccount());
     queueCloudOperation((backend) => backend.reset(), localRevisionRef.current);
   }, [commitAccount, queueCloudOperation]);
   const metrics = useMemo(() => demoAccountMetrics(account), [account]);
 
-  return { account, metrics, applyMarketTick, placeOrder, cancelOrder, closePosition, resetAccount };
+  return { account, metrics, applyMarketTick, placeOrder, cancelOrder, closePosition, runLocalOnlyTransaction, resetAccount };
 }
