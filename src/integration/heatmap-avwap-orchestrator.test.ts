@@ -22,12 +22,13 @@ function waveCandles(repeats = 8): Candle[] {
 }
 
 function context(candles: readonly Candle[]): AnalysisContext {
+  const latestClosed = [...candles].reverse().find((candle) => candle.closed);
   return {
     symbol: "BTCUSDT",
     timeframe: "1H",
     timeframeRole: "PRIMARY_THESIS",
     candles,
-    asOfCloseTime: candles.at(-1)?.closeTime ?? 0,
+    asOfCloseTime: latestClosed?.closeTime ?? 0,
     tickSize: 0.1,
   };
 }
@@ -78,10 +79,7 @@ describe("Four-Tab heatmap and Anchored VWAP integration", () => {
       volume: 1_000_000,
       closed: false,
     };
-    const withForming = new FourTabAnalysisOrchestrator().analyze({
-      ...context([...closed, forming]),
-      asOfCloseTime: forming.closeTime,
-    });
+    const withForming = new FourTabAnalysisOrchestrator().analyze(context([...closed, forming]));
 
     expect(withForming.engineSnapshotIds.SUPPORT_RESISTANCE_HEATMAP).toBe(baseline.engineSnapshotIds.SUPPORT_RESISTANCE_HEATMAP);
     expect(withForming.engineSnapshotIds.ANCHORED_VWAP).toBe(baseline.engineSnapshotIds.ANCHORED_VWAP);
