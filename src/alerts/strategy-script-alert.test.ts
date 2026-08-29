@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { FourTabAnalysisSnapshot, LevelCluster } from "@/integration/four-tab-snapshot-v2";
 import { FOUR_TAB_STRATEGY_FACTS } from "@/features/strategy/fourTabStrategyFacts";
-import { evaluateFourTabStrategyScript } from "@/features/strategy/smartChecklistStrategy";
+import {
+  evaluateFourTabStrategyScript,
+  resetFourTabStrategyFactHistory,
+} from "@/features/strategy/smartChecklistStrategy";
 import type { StrategyScript } from "@/features/strategy/strategyScript";
 import {
   armStrategyScriptAlert,
@@ -108,6 +111,36 @@ function sweepScript(): StrategyScript {
   };
 }
 
+function temporalScript(): StrategyScript {
+  return {
+    version: 1,
+    id: "saved-temporal",
+    name: "Past bullish then sweep",
+    mode: "ALL",
+    entrySide: "BOTH",
+    timeframePolicy: "PRIMARY",
+    conditions: [
+      {
+        id: "past-direction",
+        label: "Bullish two candles ago",
+        fact: FOUR_TAB_STRATEGY_FACTS.scenarioDirection,
+        operator: "EQ",
+        value: "BULLISH",
+        candlesAgo: 2,
+        required: true,
+      },
+      {
+        id: "sweep",
+        label: "Sweep now",
+        fact: FOUR_TAB_STRATEGY_FACTS.participationSweepCount,
+        operator: "GTE",
+        value: 1,
+        required: true,
+      },
+    ],
+  };
+}
+
 function atCutoff(cutoff: number, overrides: Partial<FourTabAnalysisSnapshot> = {}): FourTabAnalysisSnapshot {
   return snapshot({
     snapshotId: `four-tab-snapshot-${cutoff}`,
@@ -116,6 +149,8 @@ function atCutoff(cutoff: number, overrides: Partial<FourTabAnalysisSnapshot> = 
     ...overrides,
   });
 }
+
+afterEach(() => resetFourTabStrategyFactHistory());
 
 describe("saved Strategy Script alerts", () => {
   it("stores an immutable script snapshot and baseline state when armed", () => {
@@ -215,6 +250,37 @@ describe("saved Strategy Script alerts", () => {
     const ready = evaluateArmedStrategyScriptAlert(armed, readySnapshot, 105, previous);
     expect(ready.matchState).toBe("READY");
     expect(ready.event?.candleCutoff).toBe(3_000);
+  });
+
+  it("uses the same bounded Four-Tab history for temporal alerts and carries past snapshot provenance", () => {
+    const storage = new MemoryStorage();
+    const script = temporalScript();
+    const baselineSnapshot = atCutoff(1_000);
+    const baseline = evaluateFourTabStrategyScript(script, baselineSnapshot, 101);
+    expect(strategyScriptAlertMatchState(baseline)).toBe("UNKNOWN");
+    const armed = armStrategyScriptAlert(script, baselineSnapshot, baseline, storage);
+    let previous = loadStrategyScriptAlertRuntimeStates(storage)[0];
+
+    const second = evaluateArmedStrategyScriptAlert(armed, atCutoff(2_000), 102, previous);
+    expect(second.matchState).toBe("UNKNOWN");
+    expect(second.event).toBeUndefined();
+    previous = second.nextState;
+
+    const readySnapshot = atCutoff(3_000, {
+      participationLiquidity: {
+        label: "STRONG",
+        reason: "sweep confirmed",
+        partial: false,
+        breakoutQuality: "HIGH",
+        sweepCount: 2,
+      },
+    });
+    const ready = evaluateArmedStrategyScriptAlert(armed, readySnapshot, 103, previous);
+
+    expect(ready.matchState).toBe("READY");
+    expect(ready.event?.candleCutoff).toBe(3_000);
+    expect(ready.event?.snapshotIds).toContain("four-tab-snapshot-1000");
+    expect(ready.event?.snapshotIds).toContain("four-tab-snapshot-3000");
   });
 
   it("disarms both the immutable definition and its runtime edge state", () => {
