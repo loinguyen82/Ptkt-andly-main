@@ -13,6 +13,9 @@ export const SCANNER_STRATEGY_FACTS = {
   distancePercent: "scanner.distancePercent",
   touches: "scanner.touches",
   confirmedReactions: "scanner.confirmedReactions",
+  rsi: "scanner.rsi",
+  macd: "scanner.macd",
+  volumeRatio: "scanner.volumeRatio",
   timeframe: "scanner.timeframe",
   symbol: "market.symbol",
 } as const;
@@ -37,6 +40,9 @@ export interface ScannerStrategyCandidate {
   distancePercent: number;
   touches: number;
   confirmedReactions: number;
+  rsi?: number | null;
+  macd?: number | null;
+  volumeRatio?: number;
   provenance?: ScannerStrategyProvenance;
 }
 
@@ -53,6 +59,9 @@ export function scannerStrategyFacts(candidate: ScannerStrategyCandidate): Strat
     [SCANNER_STRATEGY_FACTS.distancePercent]: candidate.distancePercent,
     [SCANNER_STRATEGY_FACTS.touches]: candidate.touches,
     [SCANNER_STRATEGY_FACTS.confirmedReactions]: candidate.confirmedReactions,
+    [SCANNER_STRATEGY_FACTS.rsi]: candidate.rsi,
+    [SCANNER_STRATEGY_FACTS.macd]: candidate.macd,
+    [SCANNER_STRATEGY_FACTS.volumeRatio]: candidate.volumeRatio,
     [SCANNER_STRATEGY_FACTS.timeframe]: candidate.timeframe,
     [SCANNER_STRATEGY_FACTS.symbol]: candidate.symbol,
   };
