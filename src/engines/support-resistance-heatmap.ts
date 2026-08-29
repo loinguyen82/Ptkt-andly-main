@@ -1,4 +1,4 @@
-import { buildSnapshot } from "@/core/fingerprint";
+import { buildSnapshot, fingerprint } from "@/core/fingerprint";
 import {
   confirmedCandles,
   type AnalysisContext,
@@ -117,9 +117,9 @@ function clusterRole(
     const concentration = tolerance > 0 ? Math.max(0, 1 - span / Math.max(tolerance * Math.max(1, group.length - 1), tolerance)) : 1;
     const score = Math.max(0, Math.min(1, touchStrength * 0.55 + recency * 0.3 + concentration * 0.15));
     const pivotIds = group.map((pivot) => pivot.id).sort();
-    const stableSeed = `${role}:${pivotIds[0]}:${pivotIds.length}`;
+    const stableSeed = fingerprint({ role, pivotIds });
     return {
-      id: `sr-heatmap:${stableSeed}`,
+      id: `sr-heatmap:${role.toLowerCase()}:${stableSeed}`,
       role,
       zone,
       midpoint,
