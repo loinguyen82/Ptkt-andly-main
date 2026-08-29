@@ -43,7 +43,11 @@ describe("strategy script library", () => {
     const library = loadStrategyScriptLibrary(new MemoryStorage());
     expect(library).toHaveLength(BUILT_IN_SCANNER_STRATEGIES.length);
     expect(library.every((entry) => entry.source === "BUILT_IN")).toBe(true);
-    expect(library[0]?.script.id).toBe("scanner-confirmed-reaction-v1");
+    expect(library.map((entry) => entry.script.id)).toEqual([
+      "scanner-confirmed-reaction-v1",
+      "scanner-mtf-long-1h-4h-v1",
+      "scanner-mtf-short-1h-4h-v1",
+    ]);
   });
 
   it("persists valid saved scripts and keeps them separate from built-ins", () => {
@@ -53,6 +57,8 @@ describe("strategy script library", () => {
     expect(loadSavedStrategyScripts(storage)).toEqual([savedScript]);
     expect(loadStrategyScriptLibrary(storage).map((entry) => [entry.script.id, entry.source])).toEqual([
       ["scanner-confirmed-reaction-v1", "BUILT_IN"],
+      ["scanner-mtf-long-1h-4h-v1", "BUILT_IN"],
+      ["scanner-mtf-short-1h-4h-v1", "BUILT_IN"],
       ["saved-long", "SAVED"],
     ]);
   });
