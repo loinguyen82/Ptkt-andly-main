@@ -24,11 +24,44 @@ export interface SidekickEngineZone {
   high: number;
 }
 
+export type SidekickBoundaryLifecycleState =
+  | "CREATED"
+  | "APPROACHING"
+  | "TOUCHED"
+  | "REJECTED"
+  | "BROKEN"
+  | "INVALIDATED";
+
+export type SidekickBoundaryLifecycleReason =
+  | "NEW_BOUNDARY"
+  | "PRICE_APPROACHING"
+  | "PRICE_TOUCHED"
+  | "REJECTION_CONFIRMED"
+  | "BREAK_CONFIRMED"
+  | "BREAK_PERSISTED"
+  | "HARD_INVALIDATION";
+
+export interface SidekickBoundaryLifecycle {
+  boundaryId: string;
+  state: SidekickBoundaryLifecycleState;
+  previousState?: SidekickBoundaryLifecycleState;
+  reason: SidekickBoundaryLifecycleReason;
+  candleCloseTime: number;
+  transition: boolean;
+  distanceToZoneBps: number;
+  touchedThisCandle: boolean;
+  touchCount: number;
+  breakStreak: number;
+  lastTouchedAt?: number;
+}
+
 export interface SidekickEngineCluster {
   zone: SidekickEngineZone;
   strengthScore?: number;
   independentSourceCount?: number;
   sourceEngines?: readonly string[];
+  /** Deterministic closed-candle state produced by the shared boundary engine. */
+  lifecycle?: SidekickBoundaryLifecycle;
 }
 
 export interface SidekickEngineContext {
@@ -77,14 +110,35 @@ export interface SidekickEngineContext {
     orientation?: string;
     start?: { price: number; time: number };
     end?: { price: number; time: number };
-    levels?: readonly { ratio: number; price: number; role: string; confluenceScore?: number; qualified?: boolean; sourceFamilies?: readonly string[] }[];
+    levels?: readonly {
+      ratio: number;
+      price: number;
+      role: string;
+      confluenceScore?: number;
+      qualified?: boolean;
+      sourceFamilies?: readonly string[];
+    }[];
   };
   ichimokuEngine?: {
     bias?: string;
     regime?: string;
     confidenceScore?: number;
-    reactions?: readonly { component: string; event: string; direction: string; price: number; strength: number; confirmed: boolean }[];
-    targets?: readonly { rank: string; direction: string; low: number; high: number; attractionScore?: number; resistanceScore?: number }[];
+    reactions?: readonly {
+      component: string;
+      event: string;
+      direction: string;
+      price: number;
+      strength: number;
+      confirmed: boolean;
+    }[];
+    targets?: readonly {
+      rank: string;
+      direction: string;
+      low: number;
+      high: number;
+      attractionScore?: number;
+      resistanceScore?: number;
+    }[];
     invalidations?: readonly { type: string; direction: string; price: number }[];
   };
   volume?: {
@@ -170,7 +224,14 @@ export interface SidekickWorkspaceContext {
       chartId?: string;
       visibleRange?: { from: number; to: number };
       indicators: readonly { type: string; period?: number; enabled?: boolean }[];
-      drawings: readonly { id?: string; type: string; price?: number; from?: number; to?: number; label?: string }[];
+      drawings: readonly {
+        id?: string;
+        type: string;
+        price?: number;
+        from?: number;
+        to?: number;
+        label?: string;
+      }[];
     };
   };
 }
@@ -191,6 +252,24 @@ const MAX_ENGINE_INVALIDATIONS = 6;
 const MAX_ENGINE_LIQUIDITY_ZONES = 6;
 const MAX_SCANNER_RESULTS = 100;
 
+const LIFECYCLE_STATES = new Set<SidekickBoundaryLifecycleState>([
+  "CREATED",
+  "APPROACHING",
+  "TOUCHED",
+  "REJECTED",
+  "BROKEN",
+  "INVALIDATED",
+]);
+const LIFECYCLE_REASONS = new Set<SidekickBoundaryLifecycleReason>([
+  "NEW_BOUNDARY",
+  "PRICE_APPROACHING",
+  "PRICE_TOUCHED",
+  "REJECTION_CONFIRMED",
+  "BREAK_CONFIRMED",
+  "BREAK_PERSISTED",
+  "HARD_INVALIDATION",
+]);
+
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -203,6 +282,10 @@ function finite(value: unknown, minimum?: number): number | undefined {
     : undefined;
 }
 
+function nonNegativeInteger(value: unknown): number | undefined {
+  return Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : undefined;
+}
+
 function text(value: unknown, maximum: number): string | undefined {
   const normalized = typeof value === "string" ? value.trim() : "";
   return normalized && normalized.length <= maximum ? normalized : undefined;
@@ -211,6 +294,11 @@ function text(value: unknown, maximum: number): string | undefined {
 function enumText(value: unknown): string | undefined {
   const normalized = text(value, 60);
   return normalized && /^[A-Z0-9_ -]+$/u.test(normalized) ? normalized : undefined;
+}
+
+function safeId(value: unknown, maximum = 160): string | undefined {
+  const normalized = text(value, maximum);
+  return normalized && /^[A-Za-z0-9:_-]+$/u.test(normalized) ? normalized : undefined;
 }
 
 function normalizeCandle(value: unknown): SidekickWorkspaceCandle | null {
@@ -243,8 +331,7 @@ function normalizeSeries(value: unknown): SidekickWorkspaceSeries | null {
     if (candle) byOpenTime.set(candle.openTime, candle);
   }
   const candles = [...byOpenTime.values()].sort((left, right) => left.openTime - right.openTime);
-  if (!candles.length) return null;
-  return { timeframe, candles };
+  return candles.length ? { timeframe, candles } : null;
 }
 
 function normalizeUi(value: unknown): SidekickWorkspaceContext["ui"] | undefined {
@@ -253,34 +340,53 @@ function normalizeUi(value: unknown): SidekickWorkspaceContext["ui"] | undefined
   const rawChart = record(item.chart);
   const chart = rawChart ? {
     ...(text(rawChart.chartId, 120) ? { chartId: text(rawChart.chartId, 120) } : {}),
-    ...(record(rawChart.visibleRange) && finite(record(rawChart.visibleRange)?.from, 0) !== undefined && finite(record(rawChart.visibleRange)?.to, 0) !== undefined
-      ? { visibleRange: { from: Math.floor(finite(record(rawChart.visibleRange)?.from, 0)!), to: Math.floor(finite(record(rawChart.visibleRange)?.to, 0)!) } }
+    ...(record(rawChart.visibleRange)
+      && finite(record(rawChart.visibleRange)?.from, 0) !== undefined
+      && finite(record(rawChart.visibleRange)?.to, 0) !== undefined
+      ? {
+        visibleRange: {
+          from: Math.floor(finite(record(rawChart.visibleRange)?.from, 0)!),
+          to: Math.floor(finite(record(rawChart.visibleRange)?.to, 0)!),
+        },
+      }
       : {}),
-    indicators: Array.isArray(rawChart.indicators) ? rawChart.indicators.slice(0, MAX_UI_INDICATORS).flatMap((raw) => {
-      const indicator = record(raw);
-      const type = text(indicator?.type, 40);
-      if (!type) return [];
-      const period = finite(indicator?.period, 1);
-      return [{ type, ...(period !== undefined && Number.isInteger(period) ? { period: Math.min(500, period) } : {}), ...(typeof indicator?.enabled === "boolean" ? { enabled: indicator.enabled } : {}) }];
-    }) : [],
-    drawings: Array.isArray(rawChart.drawings) ? rawChart.drawings.slice(0, MAX_UI_DRAWINGS).flatMap((raw) => {
-      const drawing = record(raw);
-      const type = text(drawing?.type, 40);
-      if (!type) return [];
-      const price = finite(drawing?.price, 0);
-      const from = finite(drawing?.from);
-      const to = finite(drawing?.to);
-      return [{
-        ...(text(drawing?.id, 120) ? { id: text(drawing?.id, 120) } : {}),
-        type,
-        ...(price !== undefined ? { price } : {}),
-        ...(from !== undefined ? { from } : {}),
-        ...(to !== undefined ? { to } : {}),
-        ...(text(drawing?.label, 120) ? { label: text(drawing?.label, 120) } : {}),
-      }];
-    }) : [],
+    indicators: Array.isArray(rawChart.indicators)
+      ? rawChart.indicators.slice(0, MAX_UI_INDICATORS).flatMap((raw) => {
+        const indicator = record(raw);
+        const type = text(indicator?.type, 40);
+        if (!type) return [];
+        const period = finite(indicator?.period, 1);
+        return [{
+          type,
+          ...(period !== undefined && Number.isInteger(period) ? { period: Math.min(500, period) } : {}),
+          ...(typeof indicator?.enabled === "boolean" ? { enabled: indicator.enabled } : {}),
+        }];
+      })
+      : [],
+    drawings: Array.isArray(rawChart.drawings)
+      ? rawChart.drawings.slice(0, MAX_UI_DRAWINGS).flatMap((raw) => {
+        const drawing = record(raw);
+        const type = text(drawing?.type, 40);
+        if (!type) return [];
+        const price = finite(drawing?.price, 0);
+        const from = finite(drawing?.from);
+        const to = finite(drawing?.to);
+        return [{
+          ...(text(drawing?.id, 120) ? { id: text(drawing?.id, 120) } : {}),
+          type,
+          ...(price !== undefined ? { price } : {}),
+          ...(from !== undefined ? { from } : {}),
+          ...(to !== undefined ? { to } : {}),
+          ...(text(drawing?.label, 120) ? { label: text(drawing?.label, 120) } : {}),
+        }];
+      })
+      : [],
   } : undefined;
-  const watchlistIds = Array.isArray(item.watchlistIds) ? item.watchlistIds.slice(0, MAX_WATCHLIST_IDS).flatMap((value) => typeof value === "string" && value.trim().length <= 120 ? [value.trim()] : []) : undefined;
+  const watchlistIds = Array.isArray(item.watchlistIds)
+    ? item.watchlistIds.slice(0, MAX_WATCHLIST_IDS).flatMap((value) => (
+      typeof value === "string" && value.trim().length <= 120 ? [value.trim()] : []
+    ))
+    : undefined;
   const activeTab = text(item.activeTab, 40);
   return chart || watchlistIds?.length || activeTab ? {
     ...(activeTab ? { activeTab } : {}),
@@ -302,10 +408,23 @@ function normalizeScanner(value: unknown): SidekickWorkspaceContext["scanner"] |
     const distancePercent = finite(result?.distancePercent, 0);
     const touches = finite(result?.touches, 0);
     const confirmedReactions = finite(result?.confirmedReactions, 0);
-    if (!symbol || !timeframe || !type || score === undefined || price === undefined || distancePercent === undefined || touches === undefined || confirmedReactions === undefined) return [];
-    return [{ symbol, timeframe, type: type as "LONG" | "SHORT", score, price, distancePercent, touches, confirmedReactions }];
+    if (
+      !symbol || !timeframe || !type || score === undefined || price === undefined
+      || distancePercent === undefined || touches === undefined || confirmedReactions === undefined
+    ) return [];
+    return [{
+      symbol,
+      timeframe,
+      type: type as "LONG" | "SHORT",
+      score,
+      price,
+      distancePercent,
+      touches,
+      confirmedReactions,
+    }];
   });
-  return { running: item.running, results, ...(finite(item.updatedAt, 0) !== undefined ? { updatedAt: finite(item.updatedAt, 0) } : {}) };
+  const updatedAt = finite(item.updatedAt, 0);
+  return { running: item.running, results, ...(updatedAt !== undefined ? { updatedAt } : {}) };
 }
 
 function optionalNumbers(value: unknown, fields: readonly string[]): Record<string, number> {
@@ -317,16 +436,51 @@ function optionalNumbers(value: unknown, fields: readonly string[]): Record<stri
   }));
 }
 
-function safeId(value: unknown, maximum = 160): string | undefined {
-  const normalized = text(value, maximum);
-  return normalized && /^[A-Za-z0-9:_-]+$/u.test(normalized) ? normalized : undefined;
-}
-
 function normalizeZone(value: unknown): SidekickEngineZone | undefined {
   const item = record(value);
   const low = finite(item?.low, 0);
   const high = finite(item?.high, 0);
   return low !== undefined && high !== undefined && low <= high ? { low, high } : undefined;
+}
+
+function normalizeLifecycle(value: unknown): SidekickBoundaryLifecycle | undefined {
+  const item = record(value);
+  if (!item) return undefined;
+  const boundaryId = safeId(item.boundaryId, 200);
+  const state = typeof item.state === "string" && LIFECYCLE_STATES.has(item.state as SidekickBoundaryLifecycleState)
+    ? item.state as SidekickBoundaryLifecycleState
+    : undefined;
+  const previousState = typeof item.previousState === "string" && LIFECYCLE_STATES.has(item.previousState as SidekickBoundaryLifecycleState)
+    ? item.previousState as SidekickBoundaryLifecycleState
+    : undefined;
+  const reason = typeof item.reason === "string" && LIFECYCLE_REASONS.has(item.reason as SidekickBoundaryLifecycleReason)
+    ? item.reason as SidekickBoundaryLifecycleReason
+    : undefined;
+  const candleCloseTime = nonNegativeInteger(item.candleCloseTime);
+  const distanceToZoneBps = finite(item.distanceToZoneBps, 0);
+  const touchCount = nonNegativeInteger(item.touchCount);
+  const breakStreak = nonNegativeInteger(item.breakStreak);
+  const lastTouchedAt = item.lastTouchedAt === undefined ? undefined : nonNegativeInteger(item.lastTouchedAt);
+  if (
+    !boundaryId || !state || !reason || candleCloseTime === undefined
+    || typeof item.transition !== "boolean" || distanceToZoneBps === undefined
+    || typeof item.touchedThisCandle !== "boolean" || touchCount === undefined || breakStreak === undefined
+    || (item.lastTouchedAt !== undefined && lastTouchedAt === undefined)
+    || (lastTouchedAt !== undefined && lastTouchedAt > candleCloseTime)
+  ) return undefined;
+  return {
+    boundaryId,
+    state,
+    ...(previousState ? { previousState } : {}),
+    reason,
+    candleCloseTime,
+    transition: item.transition,
+    distanceToZoneBps,
+    touchedThisCandle: item.touchedThisCandle,
+    touchCount,
+    breakStreak,
+    ...(lastTouchedAt !== undefined ? { lastTouchedAt } : {}),
+  };
 }
 
 function normalizeCluster(value: unknown): SidekickEngineCluster | undefined {
@@ -336,13 +490,17 @@ function normalizeCluster(value: unknown): SidekickEngineCluster | undefined {
   const strengthScore = finite(item.strengthScore, 0);
   const independentSourceCount = finite(item.independentSourceCount, 1);
   const sourceEngines = Array.isArray(item.sourceEngines)
-    ? [...new Set(item.sourceEngines.slice(0, 8).flatMap((source) => safeId(source, 60) ? [safeId(source, 60)!] : []))]
+    ? [...new Set(item.sourceEngines.slice(0, 8).flatMap((source) => (
+      safeId(source, 60) ? [safeId(source, 60)!] : []
+    )))]
     : [];
+  const lifecycle = normalizeLifecycle(item.lifecycle);
   return {
     zone,
     ...(strengthScore !== undefined && strengthScore <= 1 ? { strengthScore } : {}),
     ...(independentSourceCount !== undefined && Number.isInteger(independentSourceCount) ? { independentSourceCount } : {}),
     ...(sourceEngines.length ? { sourceEngines } : {}),
+    ...(lifecycle ? { lifecycle } : {}),
   };
 }
 
@@ -358,35 +516,52 @@ function normalizeEngine(value: unknown): SidekickEngineContext | undefined {
     const enumValue = enumText(item[field]);
     return enumValue ? [[field, enumValue]] : [];
   }));
+
   const rawStructure = record(item.structure);
+  const protectedLevel = normalizeZone(rawStructure?.protectedLevel);
+  const structureInvalidation = normalizeZone(rawStructure?.invalidation);
+  const latestEvent = enumText(rawStructure?.latestEvent);
+  const latestEventState = enumText(rawStructure?.latestEventState);
   const structure = rawStructure ? {
-    ...(normalizeZone(rawStructure.protectedLevel) ? { protectedLevel: normalizeZone(rawStructure.protectedLevel)! } : {}),
-    ...(normalizeZone(rawStructure.invalidation) ? { invalidation: normalizeZone(rawStructure.invalidation)! } : {}),
-    ...(enumText(rawStructure.latestEvent) ? { latestEvent: enumText(rawStructure.latestEvent)! } : {}),
-    ...(enumText(rawStructure.latestEventState) ? { latestEventState: enumText(rawStructure.latestEventState)! } : {}),
+    ...(protectedLevel ? { protectedLevel } : {}),
+    ...(structureInvalidation ? { invalidation: structureInvalidation } : {}),
+    ...(latestEvent ? { latestEvent } : {}),
+    ...(latestEventState ? { latestEventState } : {}),
   } : undefined;
+
   const rawPriceMap = record(item.priceMap);
+  const checkpoint = normalizeCluster(rawPriceMap?.checkpoint);
+  const targetX = normalizeCluster(rawPriceMap?.targetX);
+  const targetY = normalizeCluster(rawPriceMap?.targetY);
+  const targetZ = normalizeCluster(rawPriceMap?.targetZ);
+  const invalidation = normalizeCluster(rawPriceMap?.invalidation);
   const priceMap = rawPriceMap ? {
-    ...(normalizeCluster(rawPriceMap.checkpoint) ? { checkpoint: normalizeCluster(rawPriceMap.checkpoint)! } : {}),
-    ...(normalizeCluster(rawPriceMap.targetX) ? { targetX: normalizeCluster(rawPriceMap.targetX)! } : {}),
-    ...(normalizeCluster(rawPriceMap.targetY) ? { targetY: normalizeCluster(rawPriceMap.targetY)! } : {}),
-    ...(normalizeCluster(rawPriceMap.targetZ) ? { targetZ: normalizeCluster(rawPriceMap.targetZ)! } : {}),
-    ...(normalizeCluster(rawPriceMap.invalidation) ? { invalidation: normalizeCluster(rawPriceMap.invalidation)! } : {}),
-    ...(Number.isInteger(rawPriceMap.obstacleCount) && Number(rawPriceMap.obstacleCount) >= 0 ? { obstacleCount: Number(rawPriceMap.obstacleCount) } : {}),
+    ...(checkpoint ? { checkpoint } : {}),
+    ...(targetX ? { targetX } : {}),
+    ...(targetY ? { targetY } : {}),
+    ...(targetZ ? { targetZ } : {}),
+    ...(invalidation ? { invalidation } : {}),
+    ...(Number.isInteger(rawPriceMap.obstacleCount) && Number(rawPriceMap.obstacleCount) >= 0
+      ? { obstacleCount: Number(rawPriceMap.obstacleCount) }
+      : {}),
   } : undefined;
+
   const rawPivot = record(item.pivot);
   const pivotNumbers = optionalNumbers(rawPivot, ["p", "r1", "r2", "r3", "s1", "s2", "s3"]);
-  const pivot = rawPivot && (Object.keys(pivotNumbers).length || enumText(rawPivot.referenceMode) || typeof rawPivot.nonCanonical === "boolean") ? {
+  const referenceMode = enumText(rawPivot?.referenceMode);
+  const pivot = rawPivot && (Object.keys(pivotNumbers).length || referenceMode || typeof rawPivot.nonCanonical === "boolean") ? {
     ...pivotNumbers,
-    ...(enumText(rawPivot.referenceMode) ? { referenceMode: enumText(rawPivot.referenceMode)! } : {}),
+    ...(referenceMode ? { referenceMode } : {}),
     ...(typeof rawPivot.nonCanonical === "boolean" ? { nonCanonical: rawPivot.nonCanonical } : {}),
   } : undefined;
+
   const snapshots = Array.isArray(item.snapshots) ? item.snapshots.slice(0, MAX_ENGINE_SNAPSHOTS).flatMap((raw) => {
     const snapshot = record(raw);
     const engineId = safeId(snapshot?.engineId, 80);
     const snapshotId = safeId(snapshot?.snapshotId);
     return engineId && snapshotId ? [{ engineId, snapshotId }] : [];
   }) : [];
+
   const trendlines = Array.isArray(item.trendlines) ? item.trendlines.slice(0, MAX_ENGINE_TRENDLINES).flatMap((raw) => {
     const line = record(raw);
     const id = safeId(line?.id);
@@ -396,52 +571,128 @@ function normalizeEngine(value: unknown): SidekickEngineContext | undefined {
     const score = finite(line?.score, 0);
     const touches = finite(line?.touches, 0);
     const distanceAtr = finite(line?.distanceAtr);
-    return [{ id, side, price, ...(score !== undefined && score <= 100 ? { score } : {}), ...(touches !== undefined && Number.isInteger(touches) ? { touches } : {}), ...(distanceAtr !== undefined ? { distanceAtr } : {}), ...(typeof line?.tradeEligible === "boolean" ? { tradeEligible: line.tradeEligible } : {}) }];
+    return [{
+      id,
+      side,
+      price,
+      ...(score !== undefined && score <= 100 ? { score } : {}),
+      ...(touches !== undefined && Number.isInteger(touches) ? { touches } : {}),
+      ...(distanceAtr !== undefined ? { distanceAtr } : {}),
+      ...(typeof line?.tradeEligible === "boolean" ? { tradeEligible: line.tradeEligible } : {}),
+    }];
   }) : [];
+
   const rawFib = record(item.fibonacci);
+  const fibDirection = enumText(rawFib?.direction);
+  const fibOrientation = enumText(rawFib?.orientation);
+  const rawFibStart = record(rawFib?.start);
+  const rawFibEnd = record(rawFib?.end);
+  const startPrice = finite(rawFibStart?.price, 0);
+  const startTime = finite(rawFibStart?.time, 0);
+  const endPrice = finite(rawFibEnd?.price, 0);
+  const endTime = finite(rawFibEnd?.time, 0);
   const fibonacci = rawFib ? {
-    ...(enumText(rawFib.direction) ? { direction: enumText(rawFib.direction)! } : {}),
-    ...(enumText(rawFib.orientation) ? { orientation: enumText(rawFib.orientation)! } : {}),
-    ...(record(rawFib.start) && finite(record(rawFib.start)?.price, 0) !== undefined && finite(record(rawFib.start)?.time, 0) !== undefined ? { start: { price: finite(record(rawFib.start)?.price, 0)!, time: finite(record(rawFib.start)?.time, 0)! } } : {}),
-    ...(record(rawFib.end) && finite(record(rawFib.end)?.price, 0) !== undefined && finite(record(rawFib.end)?.time, 0) !== undefined ? { end: { price: finite(record(rawFib.end)?.price, 0)!, time: finite(record(rawFib.end)?.time, 0)! } } : {}),
-    ...(Array.isArray(rawFib.levels) ? { levels: rawFib.levels.slice(0, MAX_ENGINE_FIB_LEVELS).flatMap((raw) => {
-      const level = record(raw); const ratio = finite(level?.ratio); const price = finite(level?.price, 0); const role = enumText(level?.role);
-      if (ratio === undefined || price === undefined || price <= 0 || !role) return [];
-      const confluenceScore = finite(level?.confluenceScore, 0);
-      const sourceFamilies = Array.isArray(level?.sourceFamilies) ? [...new Set(level!.sourceFamilies.slice(0, 8).flatMap((source) => enumText(source) ? [enumText(source)!] : []))] : [];
-      return [{ ratio, price, role, ...(confluenceScore !== undefined && confluenceScore <= 100 ? { confluenceScore } : {}), ...(typeof level?.qualified === "boolean" ? { qualified: level.qualified } : {}), ...(sourceFamilies.length ? { sourceFamilies } : {}) }];
-    }) } : {}),
+    ...(fibDirection ? { direction: fibDirection } : {}),
+    ...(fibOrientation ? { orientation: fibOrientation } : {}),
+    ...(startPrice !== undefined && startTime !== undefined ? { start: { price: startPrice, time: startTime } } : {}),
+    ...(endPrice !== undefined && endTime !== undefined ? { end: { price: endPrice, time: endTime } } : {}),
+    ...(Array.isArray(rawFib.levels) ? {
+      levels: rawFib.levels.slice(0, MAX_ENGINE_FIB_LEVELS).flatMap((raw) => {
+        const level = record(raw);
+        const ratio = finite(level?.ratio);
+        const price = finite(level?.price, 0);
+        const role = enumText(level?.role);
+        if (ratio === undefined || price === undefined || price <= 0 || !role) return [];
+        const confluenceScore = finite(level?.confluenceScore, 0);
+        const sourceFamilies = Array.isArray(level?.sourceFamilies)
+          ? [...new Set(level.sourceFamilies.slice(0, 8).flatMap((source) => enumText(source) ? [enumText(source)!] : []))]
+          : [];
+        return [{
+          ratio,
+          price,
+          role,
+          ...(confluenceScore !== undefined && confluenceScore <= 100 ? { confluenceScore } : {}),
+          ...(typeof level?.qualified === "boolean" ? { qualified: level.qualified } : {}),
+          ...(sourceFamilies.length ? { sourceFamilies } : {}),
+        }];
+      }),
+    } : {}),
   } : undefined;
+
   const rawIchi = record(item.ichimokuEngine);
+  const ichiBias = enumText(rawIchi?.bias);
+  const ichiRegime = enumText(rawIchi?.regime);
+  const ichiConfidence = finite(rawIchi?.confidenceScore, 0);
   const ichimokuEngine = rawIchi ? {
-    ...(enumText(rawIchi.bias) ? { bias: enumText(rawIchi.bias)! } : {}),
-    ...(enumText(rawIchi.regime) ? { regime: enumText(rawIchi.regime)! } : {}),
-    ...(finite(rawIchi.confidenceScore, 0) !== undefined ? { confidenceScore: finite(rawIchi.confidenceScore, 0)! } : {}),
-    ...(Array.isArray(rawIchi.reactions) ? { reactions: rawIchi.reactions.slice(0, MAX_ENGINE_REACTIONS).flatMap((raw) => {
-      const reaction = record(raw); const component = enumText(reaction?.component); const event = enumText(reaction?.event); const direction = enumText(reaction?.direction); const price = finite(reaction?.price, 0); const strength = finite(reaction?.strength, 0);
-      return component && event && direction && price !== undefined && price > 0 && strength !== undefined && strength <= 1 ? [{ component, event, direction, price, strength, confirmed: reaction?.confirmed === true }] : [];
-    }) } : {}),
-    ...(Array.isArray(rawIchi.targets) ? { targets: rawIchi.targets.slice(0, MAX_ENGINE_TARGETS).flatMap((raw) => {
-      const target = record(raw); const rank = enumText(target?.rank); const direction = enumText(target?.direction); const low = finite(target?.low, 0); const high = finite(target?.high, 0);
-      if (!rank || !direction || low === undefined || high === undefined || low > high) return [];
-      const attractionScore = finite(target?.attractionScore, 0); const resistanceScore = finite(target?.resistanceScore, 0);
-      return [{ rank, direction, low, high, ...(attractionScore !== undefined && attractionScore <= 1 ? { attractionScore } : {}), ...(resistanceScore !== undefined && resistanceScore <= 1 ? { resistanceScore } : {}) }];
-    }) } : {}),
-    ...(Array.isArray(rawIchi.invalidations) ? { invalidations: rawIchi.invalidations.slice(0, MAX_ENGINE_INVALIDATIONS).flatMap((raw) => {
-      const invalidation = record(raw); const type = enumText(invalidation?.type); const direction = enumText(invalidation?.direction); const price = finite(invalidation?.price, 0);
-      return type && direction && price !== undefined && price > 0 ? [{ type, direction, price }] : [];
-    }) } : {}),
+    ...(ichiBias ? { bias: ichiBias } : {}),
+    ...(ichiRegime ? { regime: ichiRegime } : {}),
+    ...(ichiConfidence !== undefined ? { confidenceScore: ichiConfidence } : {}),
+    ...(Array.isArray(rawIchi.reactions) ? {
+      reactions: rawIchi.reactions.slice(0, MAX_ENGINE_REACTIONS).flatMap((raw) => {
+        const reaction = record(raw);
+        const component = enumText(reaction?.component);
+        const event = enumText(reaction?.event);
+        const direction = enumText(reaction?.direction);
+        const price = finite(reaction?.price, 0);
+        const strength = finite(reaction?.strength, 0);
+        return component && event && direction && price !== undefined && price > 0
+          && strength !== undefined && strength <= 1
+          ? [{ component, event, direction, price, strength, confirmed: reaction?.confirmed === true }]
+          : [];
+      }),
+    } : {}),
+    ...(Array.isArray(rawIchi.targets) ? {
+      targets: rawIchi.targets.slice(0, MAX_ENGINE_TARGETS).flatMap((raw) => {
+        const target = record(raw);
+        const rank = enumText(target?.rank);
+        const direction = enumText(target?.direction);
+        const low = finite(target?.low, 0);
+        const high = finite(target?.high, 0);
+        if (!rank || !direction || low === undefined || high === undefined || low > high) return [];
+        const attractionScore = finite(target?.attractionScore, 0);
+        const resistanceScore = finite(target?.resistanceScore, 0);
+        return [{
+          rank,
+          direction,
+          low,
+          high,
+          ...(attractionScore !== undefined && attractionScore <= 1 ? { attractionScore } : {}),
+          ...(resistanceScore !== undefined && resistanceScore <= 1 ? { resistanceScore } : {}),
+        }];
+      }),
+    } : {}),
+    ...(Array.isArray(rawIchi.invalidations) ? {
+      invalidations: rawIchi.invalidations.slice(0, MAX_ENGINE_INVALIDATIONS).flatMap((raw) => {
+        const item = record(raw);
+        const type = enumText(item?.type);
+        const direction = enumText(item?.direction);
+        const price = finite(item?.price, 0);
+        return type && direction && price !== undefined && price > 0 ? [{ type, direction, price }] : [];
+      }),
+    } : {}),
   } : undefined;
+
   const rawVolume = record(item.volume);
-  const liquidityZones = Array.isArray(rawVolume?.liquidityZones) ? rawVolume.liquidityZones.slice(0, MAX_ENGINE_LIQUIDITY_ZONES).flatMap((zone) => normalizeZone(zone) ? [normalizeZone(zone)!] : []) : [];
+  const liquidityZones = Array.isArray(rawVolume?.liquidityZones)
+    ? rawVolume.liquidityZones.slice(0, MAX_ENGINE_LIQUIDITY_ZONES).flatMap((raw) => {
+      const zone = normalizeZone(raw);
+      return zone ? [zone] : [];
+    })
+    : [];
+  const volumeState = enumText(rawVolume?.state);
+  const poc = normalizeZone(rawVolume?.poc);
+  const breakoutQuality = enumText(rawVolume?.breakoutQuality);
   const volume = rawVolume ? {
-    ...(enumText(rawVolume.state) ? { state: enumText(rawVolume.state)! } : {}),
+    ...(volumeState ? { state: volumeState } : {}),
     ...(typeof rawVolume.partial === "boolean" ? { partial: rawVolume.partial } : {}),
-    ...(normalizeZone(rawVolume.poc) ? { poc: normalizeZone(rawVolume.poc)! } : {}),
+    ...(poc ? { poc } : {}),
     ...(liquidityZones.length ? { liquidityZones } : {}),
-    ...(Number.isInteger(rawVolume.sweepCount) && Number(rawVolume.sweepCount) >= 0 ? { sweepCount: Number(rawVolume.sweepCount) } : {}),
-    ...(enumText(rawVolume.breakoutQuality) ? { breakoutQuality: enumText(rawVolume.breakoutQuality)! } : {}),
+    ...(Number.isInteger(rawVolume.sweepCount) && Number(rawVolume.sweepCount) >= 0
+      ? { sweepCount: Number(rawVolume.sweepCount) }
+      : {}),
+    ...(breakoutQuality ? { breakoutQuality } : {}),
   } : undefined;
+
   const result = {
     ...summary,
     ...(snapshots.length ? { snapshots } : {}),
@@ -464,14 +715,25 @@ export function normalizeSidekickWorkspaceContext(value: unknown): SidekickWorks
   const symbol = text(market?.symbol, MAX_SYMBOL_LENGTH);
   const timeframe = text(market?.timeframe, MAX_TIMEFRAME_LENGTH);
   const currentPrice = finite(market?.currentPrice, 0);
-  const primary = normalizeSeries(record(item?.candles)?.primary);
-  if (!item || item.version !== 1 || !contextId || !symbol || !timeframe || currentPrice === undefined || currentPrice <= 0 || !primary) return null;
+  const candlesRecord = record(item?.candles);
+  const primary = normalizeSeries(candlesRecord?.primary);
+  if (!item || item.version !== 1 || !contextId || !symbol || !timeframe || currentPrice === undefined || currentPrice <= 0 || !primary) {
+    return null;
+  }
 
   const ticker = optionalNumbers(item.ticker, ["priceChangePercent", "highPrice", "lowPrice", "quoteVolume"]);
   const derivatives = optionalNumbers(item.derivatives, ["markPrice", "indexPrice", "fundingRate", "nextFundingTime", "openInterest", "longShortRatio"]);
   const indicatorNumbers = optionalNumbers(item.indicators, ["rsi14", "macd", "atr14"]);
   const rawIchimoku = record(record(item.indicators)?.ichimoku);
-  const ichimokuNumbers = optionalNumbers(rawIchimoku, ["tenkan", "kijun", "cloudUpper", "cloudLower", "futureCloudUpper", "futureCloudLower", "chikouClearanceScore"]);
+  const ichimokuNumbers = optionalNumbers(rawIchimoku, [
+    "tenkan",
+    "kijun",
+    "cloudUpper",
+    "cloudLower",
+    "futureCloudUpper",
+    "futureCloudLower",
+    "chikouClearanceScore",
+  ]);
   const ichimokuEnums = Object.fromEntries([
     "pricePosition",
     "tenkanVsKijun",
@@ -484,6 +746,10 @@ export function normalizeSidekickWorkspaceContext(value: unknown): SidekickWorks
   const engine = normalizeEngine(item.engine);
   const ui = normalizeUi(item.ui);
   const scanner = normalizeScanner(item.scanner);
+  const lower = normalizeSeries(candlesRecord?.lower);
+  const higher = normalizeSeries(candlesRecord?.higher);
+  const asOfCloseTime = finite(market?.asOfCloseTime, 0);
+  const updatedAt = finite(market?.updatedAt, 0);
 
   return {
     version: 1,
@@ -492,24 +758,35 @@ export function normalizeSidekickWorkspaceContext(value: unknown): SidekickWorks
       symbol,
       timeframe,
       currentPrice,
-      ...(item.market && (market?.dataSource === "SERVER_BINANCE"
+      ...(market?.dataSource === "SERVER_BINANCE"
         || market?.dataSource === "CLIENT_BINANCE_LIVE"
-        || market?.dataSource === "BROWSER_CONTEXT_FALLBACK")
+        || market?.dataSource === "BROWSER_CONTEXT_FALLBACK"
         ? { dataSource: market.dataSource }
         : {}),
-      ...(finite(market?.asOfCloseTime, 0) !== undefined ? { asOfCloseTime: finite(market?.asOfCloseTime, 0) } : {}),
-      ...(finite(market?.updatedAt, 0) !== undefined ? { updatedAt: finite(market?.updatedAt, 0) } : {}),
-      ...(Number.isInteger(market?.pricePrecision) && Number(market?.pricePrecision) >= 0 && Number(market?.pricePrecision) <= 18 ? { pricePrecision: Number(market?.pricePrecision) } : {}),
+      ...(asOfCloseTime !== undefined ? { asOfCloseTime } : {}),
+      ...(updatedAt !== undefined ? { updatedAt } : {}),
+      ...(Number.isInteger(market?.pricePrecision)
+        && Number(market?.pricePrecision) >= 0
+        && Number(market?.pricePrecision) <= 18
+        ? { pricePrecision: Number(market?.pricePrecision) }
+        : {}),
     },
     ...(Object.keys(ticker).length ? { ticker } : {}),
     ...(Object.keys(derivatives).length ? { derivatives } : {}),
     ...(Object.keys(indicatorNumbers).length || Object.keys(ichimokuNumbers).length || Object.keys(ichimokuEnums).length
-      ? { indicators: { ...indicatorNumbers, ...(Object.keys(ichimokuNumbers).length || Object.keys(ichimokuEnums).length ? { ichimoku: { ...ichimokuNumbers, ...ichimokuEnums } } : {}) } }
+      ? {
+        indicators: {
+          ...indicatorNumbers,
+          ...(Object.keys(ichimokuNumbers).length || Object.keys(ichimokuEnums).length
+            ? { ichimoku: { ...ichimokuNumbers, ...ichimokuEnums } }
+            : {}),
+        },
+      }
       : {}),
     candles: {
       primary,
-      ...(normalizeSeries(record(item.candles)?.lower) ? { lower: normalizeSeries(record(item.candles)?.lower)! } : {}),
-      ...(normalizeSeries(record(item.candles)?.higher) ? { higher: normalizeSeries(record(item.candles)?.higher)! } : {}),
+      ...(lower ? { lower } : {}),
+      ...(higher ? { higher } : {}),
     },
     ...(engine ? { engine } : {}),
     ...(scanner ? { scanner } : {}),
