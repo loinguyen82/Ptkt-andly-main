@@ -1,5 +1,7 @@
-import { FOUR_TAB_STRATEGY_FACTS, strategyScriptCompatibleWithFourTabFacts } from "./fourTabStrategyFacts";
+import { FOUR_TAB_STRATEGY_FACTS } from "./fourTabStrategyFacts";
 import type { StrategyScript } from "./strategyScript";
+
+const FOUR_TAB_TESTER_FACT_NAMES = new Set<string>(Object.values(FOUR_TAB_STRATEGY_FACTS));
 
 export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.freeze([
   {
@@ -60,6 +62,15 @@ export const BUILT_IN_TESTER_STRATEGIES: readonly StrategyScript[] = Object.free
   },
 ]);
 
+/**
+ * Historical Four-Tab frames already materialize MTF availability/counter-trend
+ * facts into one deterministic frame. They therefore support scripts whose
+ * policy is MULTI_TIMEFRAME, but not conditions that ask for an independently
+ * scoped timeframe frame that the tester does not provide.
+ */
 export function strategyScriptCompatibleWithFourTabTester(script: StrategyScript): boolean {
-  return strategyScriptCompatibleWithFourTabFacts(script);
+  return script.conditions.length > 0
+    && script.conditions.every((condition) => (
+      FOUR_TAB_TESTER_FACT_NAMES.has(condition.fact) && !condition.timeframe?.trim()
+    ));
 }
