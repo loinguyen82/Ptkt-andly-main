@@ -65,7 +65,14 @@ function validStrategyCondition(value: unknown): value is StrategyCondition {
     typeof value.id !== "string"
     || typeof value.label !== "string"
     || typeof value.fact !== "string"
-    || !["GT", "GTE", "LT", "LTE", "EQ", "NEQ", "BETWEEN", "IN"].includes(String(value.operator))
+    || (value.operator !== "GT"
+      && value.operator !== "GTE"
+      && value.operator !== "LT"
+      && value.operator !== "LTE"
+      && value.operator !== "EQ"
+      && value.operator !== "NEQ"
+      && value.operator !== "BETWEEN"
+      && value.operator !== "IN")
   ) return false;
   if (value.value !== undefined && !isScalar(value.value)) return false;
   if (value.max !== undefined && !isFiniteNumber(value.max)) return false;
@@ -78,21 +85,45 @@ function validStrategyCondition(value: unknown): value is StrategyCondition {
   return true;
 }
 
-function validStrategyScript(value: unknown): value is StrategyScript {
-  if (!isRecord(value) || value.version !== 1) return false;
+function parseStrategyScript(value: unknown): StrategyScript | undefined {
+  if (!isRecord(value) || value.version !== 1) return undefined;
+
+  const id = value.id;
+  const name = value.name;
+  const description = value.description;
+  const mode = value.mode;
+  const conditions = value.conditions;
+  const entrySide = value.entrySide;
+  const timeframePolicy = value.timeframePolicy;
+  const minScore = value.minScore;
+  const minCoverage = value.minCoverage;
+
   if (
-    typeof value.id !== "string"
-    || typeof value.name !== "string"
-    || (value.description !== undefined && typeof value.description !== "string")
-    || (value.mode !== "ALL" && value.mode !== "ANY" && value.mode !== "NONE" && value.mode !== "WEIGHTED")
-    || !Array.isArray(value.conditions)
-    || !value.conditions.every(validStrategyCondition)
-    || (value.entrySide !== "LONG" && value.entrySide !== "SHORT" && value.entrySide !== "BOTH")
-    || (value.timeframePolicy !== "PRIMARY" && value.timeframePolicy !== "MULTI_TIMEFRAME")
-    || (value.minScore !== undefined && !isFiniteNumber(value.minScore))
-    || (value.minCoverage !== undefined && !isFiniteNumber(value.minCoverage))
-  ) return false;
-  return validateStrategyScript(value).length === 0;
+    typeof id !== "string"
+    || typeof name !== "string"
+    || (description !== undefined && typeof description !== "string")
+    || (mode !== "ALL" && mode !== "ANY" && mode !== "NONE" && mode !== "WEIGHTED")
+    || !Array.isArray(conditions)
+    || !conditions.every(validStrategyCondition)
+    || (entrySide !== "LONG" && entrySide !== "SHORT" && entrySide !== "BOTH")
+    || (timeframePolicy !== "PRIMARY" && timeframePolicy !== "MULTI_TIMEFRAME")
+    || (minScore !== undefined && !isFiniteNumber(minScore))
+    || (minCoverage !== undefined && !isFiniteNumber(minCoverage))
+  ) return undefined;
+
+  const script: StrategyScript = {
+    version: 1,
+    id,
+    name,
+    mode,
+    conditions,
+    entrySide,
+    timeframePolicy,
+    ...(description !== undefined ? { description } : {}),
+    ...(minScore !== undefined ? { minScore } : {}),
+    ...(minCoverage !== undefined ? { minCoverage } : {}),
+  };
+  return validateStrategyScript(script).length === 0 ? script : undefined;
 }
 
 function validEventType(value: unknown): value is PaperStrategyBotEventType {
@@ -107,10 +138,10 @@ function validEventType(value: unknown): value is PaperStrategyBotEventType {
 
 function validBot(value: unknown): value is ArmedPaperStrategyBot {
   if (!isRecord(value) || value.version !== 1) return false;
-  const entryScript = value.entryScript;
-  const exitScript = value.exitScript;
-  if (!validStrategyScript(entryScript)) return false;
-  if (exitScript !== undefined && !validStrategyScript(exitScript)) return false;
+  const entryScript = parseStrategyScript(value.entryScript);
+  if (!entryScript) return false;
+  const exitScript = value.exitScript === undefined ? undefined : parseStrategyScript(value.exitScript);
+  if (value.exitScript !== undefined && !exitScript) return false;
   if (
     typeof value.id !== "string"
     || !value.id.trim()
@@ -137,7 +168,7 @@ function validBot(value: unknown): value is ArmedPaperStrategyBot {
     || value.armedAtCutoff <= 0
   ) return false;
   if (strategyScriptHash(entryScript) !== value.entryScriptHash) return false;
-  if (exitScript !== undefined) {
+  if (exitScript) {
     if (typeof value.exitScriptHash !== "string" || strategyScriptHash(exitScript) !== value.exitScriptHash) return false;
   } else if (value.exitScriptHash !== undefined) return false;
   return true;
