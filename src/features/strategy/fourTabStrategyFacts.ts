@@ -64,7 +64,9 @@ const FOUR_TAB_FACT_NAMES = new Set<string>(Object.values(FOUR_TAB_STRATEGY_FACT
 
 export function strategyScriptCompatibleWithFourTabFacts(script: StrategyScript): boolean {
   return script.conditions.length > 0
-    && script.conditions.every((condition) => FOUR_TAB_FACT_NAMES.has(condition.fact));
+    && script.conditions.every((condition) => (
+      FOUR_TAB_FACT_NAMES.has(condition.fact) && !condition.timeframe?.trim()
+    ));
 }
 
 function clusterMidpoint(cluster: LevelCluster | undefined): number | undefined {
