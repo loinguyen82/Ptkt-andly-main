@@ -24,6 +24,12 @@ export interface StrategyCondition {
   weight?: number;
   required?: boolean;
   detail?: string;
+  /**
+   * Optional timeframe scope. When present, the evaluator reads the fact from
+   * `${timeframe}:${fact}`. Existing unscoped Strategy Scripts remain fully
+   * backward compatible.
+   */
+  timeframe?: string;
 }
 
 export interface RuleEvaluation {
@@ -92,8 +98,13 @@ function compare(condition: StrategyCondition, actual: FactValue): RuleState {
   }
 }
 
+function factKey(condition: StrategyCondition): string {
+  const timeframe = condition.timeframe?.trim();
+  return timeframe ? `${timeframe}:${condition.fact}` : condition.fact;
+}
+
 export function evaluateCondition(condition: StrategyCondition, facts: StrategyFacts): RuleEvaluation {
-  const actual = facts[condition.fact];
+  const actual = facts[factKey(condition)];
   return {
     condition,
     actual,
