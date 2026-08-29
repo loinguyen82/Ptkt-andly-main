@@ -119,9 +119,9 @@ function parseStrategyScript(value: unknown): StrategyScript | undefined {
     conditions,
     entrySide,
     timeframePolicy,
-    ...(description !== undefined ? { description } : {}),
-    ...(minScore !== undefined ? { minScore } : {}),
-    ...(minCoverage !== undefined ? { minCoverage } : {}),
+    ...(typeof description === "string" ? { description } : {}),
+    ...(typeof minScore === "number" ? { minScore } : {}),
+    ...(typeof minCoverage === "number" ? { minCoverage } : {}),
   };
   return validateStrategyScript(script).length === 0 ? script : undefined;
 }
