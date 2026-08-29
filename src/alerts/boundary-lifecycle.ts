@@ -218,3 +218,31 @@ export function evaluateBoundaryLifecycle(
     lastTouchedAt,
   };
 }
+
+/**
+ * Replay the exact same lifecycle rules over historical closed candles.
+ * Consumers can provide a creation cutoff so candles that predate a boundary
+ * never contaminate touch/break statistics.
+ */
+export function evaluateBoundaryLifecycleSeries(
+  boundary: BoundaryDefinition,
+  candles: readonly Candle[],
+  policy: BoundaryLifecyclePolicy = DEFAULT_BOUNDARY_LIFECYCLE_POLICY,
+  createdAtCloseTime?: number,
+): readonly BoundaryLifecycleEvaluation[] {
+  if (createdAtCloseTime !== undefined && (!Number.isSafeInteger(createdAtCloseTime) || createdAtCloseTime <= 0)) {
+    throw new Error("Boundary creation cutoff must be a positive integer timestamp");
+  }
+
+  const evaluations: BoundaryLifecycleEvaluation[] = [];
+  let previous: BoundaryLifecycleEvaluation | undefined;
+
+  for (const candle of candles) {
+    if (createdAtCloseTime !== undefined && candle.closeTime < createdAtCloseTime) continue;
+    const evaluation = evaluateBoundaryLifecycle(boundary, candle, previous, policy);
+    evaluations.push(evaluation);
+    previous = evaluation;
+  }
+
+  return evaluations;
+}
