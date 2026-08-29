@@ -201,7 +201,7 @@ export default function StrategyScriptManager() {
               />
               {error && <p role="alert" className="mt-2 text-[9px] text-[#f6465d]">{error}</p>}
               <div className="mt-3 flex items-center justify-between gap-3">
-                <p className="text-[8px] text-[#5e6673]">Các fact Scanner hiện có: score, type, price, distancePercent, touches, confirmedReactions, timeframe, symbol.</p>
+                <p className="text-[8px] text-[#5e6673]">Dùng `candlesAgo: 3` trong condition để đọc đúng nến đóng 3 nến trước. Scanner hỗ trợ offset cho RSI, MACD và volumeRatio tối đa 50 nến.</p>
                 <button type="button" onClick={saveEditor} className="ui-pressable shrink-0 rounded-[3px] bg-[#fcd535] px-3 py-1.5 text-[10px] font-medium text-[#181a20]">{editorMode === "IMPORT" ? "Nhập" : "Lưu"}</button>
               </div>
             </div>
