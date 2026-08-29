@@ -22,11 +22,18 @@ function script(timeframe?: string): StrategyScript {
 }
 
 describe("Four-Tab Strategy Script compatibility", () => {
-  it("accepts unscoped Four-Tab lifecycle facts", () => {
+  it("accepts unscoped PRIMARY Four-Tab lifecycle facts", () => {
     expect(strategyScriptCompatibleWithFourTabFacts(script())).toBe(true);
   });
 
   it("rejects timeframe-scoped conditions because Four-Tab facts are primary/unscoped", () => {
     expect(strategyScriptCompatibleWithFourTabFacts(script("4H"))).toBe(false);
+  });
+
+  it("rejects MULTI_TIMEFRAME policy even when its condition is unscoped", () => {
+    expect(strategyScriptCompatibleWithFourTabFacts({
+      ...script(),
+      timeframePolicy: "MULTI_TIMEFRAME",
+    })).toBe(false);
   });
 });
