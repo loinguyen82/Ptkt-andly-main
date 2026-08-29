@@ -34,6 +34,30 @@ export const FOUR_TAB_STRATEGY_FACTS = {
   coverageAvailableCount: "coverage.availableCount",
   coverageMissingCount: "coverage.missingCount",
   evidenceGroupCount: "evidence.groupCount",
+  checkpointBoundaryState: "boundary.checkpoint.state",
+  checkpointBoundaryReason: "boundary.checkpoint.reason",
+  checkpointBoundaryTransition: "boundary.checkpoint.transition",
+  checkpointBoundaryDistanceBps: "boundary.checkpoint.distanceBps",
+  checkpointBoundaryTouchedThisCandle: "boundary.checkpoint.touchedThisCandle",
+  checkpointBoundaryTouchCount: "boundary.checkpoint.touchCount",
+  checkpointBoundaryBreakStreak: "boundary.checkpoint.breakStreak",
+  checkpointBoundaryLastTouchedAt: "boundary.checkpoint.lastTouchedAt",
+  targetXBoundaryState: "boundary.targetX.state",
+  targetXBoundaryReason: "boundary.targetX.reason",
+  targetXBoundaryTransition: "boundary.targetX.transition",
+  targetXBoundaryDistanceBps: "boundary.targetX.distanceBps",
+  targetXBoundaryTouchedThisCandle: "boundary.targetX.touchedThisCandle",
+  targetXBoundaryTouchCount: "boundary.targetX.touchCount",
+  targetXBoundaryBreakStreak: "boundary.targetX.breakStreak",
+  targetXBoundaryLastTouchedAt: "boundary.targetX.lastTouchedAt",
+  invalidationBoundaryState: "boundary.invalidation.state",
+  invalidationBoundaryReason: "boundary.invalidation.reason",
+  invalidationBoundaryTransition: "boundary.invalidation.transition",
+  invalidationBoundaryDistanceBps: "boundary.invalidation.distanceBps",
+  invalidationBoundaryTouchedThisCandle: "boundary.invalidation.touchedThisCandle",
+  invalidationBoundaryTouchCount: "boundary.invalidation.touchCount",
+  invalidationBoundaryBreakStreak: "boundary.invalidation.breakStreak",
+  invalidationBoundaryLastTouchedAt: "boundary.invalidation.lastTouchedAt",
 } as const;
 
 const FOUR_TAB_FACT_NAMES = new Set<string>(Object.values(FOUR_TAB_STRATEGY_FACTS));
@@ -61,7 +85,11 @@ function confidenceRank(confidence: FourTabAnalysisSnapshot["decisionScenario"][
   return 1;
 }
 
-export function fourTabStrategyFacts(snapshot: FourTabAnalysisSnapshot, marketClose: number): StrategyFacts {
+export function fourTabStrategyFacts(
+  snapshot: FourTabAnalysisSnapshot,
+  marketClose: number,
+  lifecycleFacts: StrategyFacts = {},
+): StrategyFacts {
   const checkpointPrice = clusterMidpoint(snapshot.priceMap.checkpoint);
   const targetXPrice = clusterMidpoint(snapshot.priceMap.targetX);
   const invalidationPrice = clusterMidpoint(snapshot.priceMap.invalidation);
@@ -103,6 +131,7 @@ export function fourTabStrategyFacts(snapshot: FourTabAnalysisSnapshot, marketCl
     [FOUR_TAB_STRATEGY_FACTS.coverageAvailableCount]: snapshot.dataCoverage?.availableTimeframes.length,
     [FOUR_TAB_STRATEGY_FACTS.coverageMissingCount]: snapshot.dataCoverage?.missingTimeframes.length,
     [FOUR_TAB_STRATEGY_FACTS.evidenceGroupCount]: snapshot.evidenceGroupCount,
+    ...lifecycleFacts,
   };
 }
 
