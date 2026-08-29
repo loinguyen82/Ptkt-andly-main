@@ -33,23 +33,25 @@ function context(candles: readonly Candle[]): AnalysisContext {
   };
 }
 
-describe("Four-Tab heatmap and Anchored VWAP integration", () => {
+describe("Four-Tab heatmap and anchored volume integration", () => {
   it("registers deterministic native engine provenance and chart objects", () => {
     const result = new FourTabAnalysisOrchestrator().analyze(context(waveCandles()));
 
     expect(result.engineSnapshotIds).toMatchObject({
       SUPPORT_RESISTANCE_HEATMAP: expect.any(String),
       ANCHORED_VWAP: expect.any(String),
+      ANCHORED_VOLUME_PROFILE: expect.any(String),
       HORIZONTAL_ZONES: expect.any(String),
     });
     expect(result.chartObjects?.some((object) => object.sourceEngine === "SUPPORT_RESISTANCE_HEATMAP" && object.rendererKind === "ZONE")).toBe(true);
     expect(result.chartObjects?.some((object) => object.sourceEngine === "ANCHORED_VWAP" && object.rendererKind === "INDICATOR_COMPONENT")).toBe(true);
+    expect(result.chartObjects?.some((object) => object.sourceEngine === "ANCHORED_VOLUME_PROFILE" && (object.rendererKind === "LEVEL" || object.rendererKind === "ZONE"))).toBe(true);
     // Horizontal zones stay registered for liquidity/breakout provenance even though
     // Heatmap becomes the horizontal route/confluence source when it has cells.
     expect(result.engineSnapshotIds.HORIZONTAL_ZONES).toBeTruthy();
   });
 
-  it("keeps Heatmap active but removes Anchored VWAP when volume source is disabled", () => {
+  it("keeps Heatmap active but removes anchored volume studies when volume source is disabled", () => {
     const result = new FourTabAnalysisOrchestrator().analyze(
       context(waveCandles()),
       {},
@@ -58,15 +60,17 @@ describe("Four-Tab heatmap and Anchored VWAP integration", () => {
 
     expect(result.engineSnapshotIds.SUPPORT_RESISTANCE_HEATMAP).toBeTruthy();
     expect(result.engineSnapshotIds.ANCHORED_VWAP).toBeUndefined();
+    expect(result.engineSnapshotIds.ANCHORED_VOLUME_PROFILE).toBeUndefined();
     expect(result.chartObjects?.some((object) => object.sourceEngine === "SUPPORT_RESISTANCE_HEATMAP")).toBe(true);
     expect(result.chartObjects?.some((object) => object.sourceEngine === "ANCHORED_VWAP")).toBe(false);
+    expect(result.chartObjects?.some((object) => object.sourceEngine === "ANCHORED_VOLUME_PROFILE")).toBe(false);
     expect(result.participationLiquidity).toMatchObject({
       label: "DISABLED",
       reason: "Nguồn volume đã tắt",
     });
   });
 
-  it("ignores a forming terminal candle across both native engines", () => {
+  it("ignores a forming terminal candle across native heatmap and anchored volume engines", () => {
     const closed = waveCandles();
     const baseline = new FourTabAnalysisOrchestrator().analyze(context(closed));
     const forming: Candle = {
@@ -83,5 +87,6 @@ describe("Four-Tab heatmap and Anchored VWAP integration", () => {
 
     expect(withForming.engineSnapshotIds.SUPPORT_RESISTANCE_HEATMAP).toBe(baseline.engineSnapshotIds.SUPPORT_RESISTANCE_HEATMAP);
     expect(withForming.engineSnapshotIds.ANCHORED_VWAP).toBe(baseline.engineSnapshotIds.ANCHORED_VWAP);
+    expect(withForming.engineSnapshotIds.ANCHORED_VOLUME_PROFILE).toBe(baseline.engineSnapshotIds.ANCHORED_VOLUME_PROFILE);
   });
 });
