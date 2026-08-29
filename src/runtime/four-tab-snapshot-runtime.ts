@@ -2,6 +2,7 @@ import { validateFourTabSnapshot, type FourTabAnalysisSnapshot } from "@/integra
 import type { AnalysisTabId } from "@/presentation/tab-overlay-policy";
 import { selectTabAnnotations, type TabOverlayContext } from "@/presentation/tab-overlay-policy";
 import { AtomicSnapshotStore } from "./atomic-snapshot-store";
+import { publishFourTabRuntimeSnapshot } from "./four-tab-snapshot-bus";
 
 export class FourTabSnapshotRuntime {
   private readonly store = new AtomicSnapshotStore<FourTabAnalysisSnapshot>();
@@ -13,6 +14,7 @@ export class FourTabSnapshotRuntime {
       const candidate = build();
       validateFourTabSnapshot(candidate);
       if (!this.store.publish(generation, candidate)) return this.store.current();
+      publishFourTabRuntimeSnapshot(candidate);
       this.failure = null;
       return candidate;
     } catch (error) {
@@ -27,6 +29,7 @@ export class FourTabSnapshotRuntime {
       const candidate = await build();
       validateFourTabSnapshot(candidate);
       if (!this.store.publish(generation, candidate)) return this.store.current();
+      publishFourTabRuntimeSnapshot(candidate);
       this.failure = null;
       return candidate;
     } catch (error) {

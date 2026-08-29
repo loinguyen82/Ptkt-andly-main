@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
 import { buildSmartChecklist, type SmartChecklistStatus } from "@/features/analysis/smartChecklist";
 import StrategyScriptAlertControls from "@/alerts/StrategyScriptAlertControls";
+import PaperStrategyBotControls from "./PaperStrategyBotControls";
 import {
   loadStrategyScriptLibrary,
   STRATEGY_SCRIPT_LIBRARY_EVENT,
@@ -140,6 +141,7 @@ export default function SmartChecklistStrategyPanel({ snapshot }: SmartChecklist
       )}
 
       <StrategyScriptAlertControls snapshot={snapshot} selected={selected} evaluation={evaluation} />
+      <PaperStrategyBotControls snapshot={snapshot} selected={selected} entries={entries} />
     </section>
   );
 }

@@ -14,6 +14,7 @@ export function PortfolioRuntimeProvider({ children }: { children: ReactNode }) 
     placeOrder,
     cancelOrder,
     closePosition,
+    runLocalOnlyTransaction,
     resetAccount,
   } = controller;
   const commands = useMemo(() => ({
@@ -25,8 +26,9 @@ export function PortfolioRuntimeProvider({ children }: { children: ReactNode }) 
     placeOrder,
     cancelOrder,
     closePosition,
+    runLocalOnlyTransaction,
     resetAccount,
-  }), [applyMarketTick, cancelOrder, closePosition, placeOrder, resetAccount]);
+  }), [applyMarketTick, cancelOrder, closePosition, placeOrder, resetAccount, runLocalOnlyTransaction]);
   return (
     <PortfolioRuntimeCommandsContext.Provider value={commands}>
       <PortfolioRuntimeContext.Provider value={controller}>
