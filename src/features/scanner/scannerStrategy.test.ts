@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { StrategyScript } from "@/features/strategy/strategyScript";
 import {
+  evaluateMultiTimeframeScannerStrategy,
   evaluateScannerStrategy,
   scannerStrategyFacts,
+  scannerStrategyFactsForCandidates,
+  scannerStrategyTimeframes,
   strategyAcceptsScannerSide,
+  validateScannerStrategyScript,
   type ScannerStrategyCandidate,
 } from "./scannerStrategy";
 
@@ -49,6 +53,47 @@ const candidate: ScannerStrategyCandidate = {
   },
 };
 
+const mtfScript: StrategyScript = {
+  version: 1,
+  id: "scanner-mtf",
+  name: "Scanner MTF",
+  mode: "ALL",
+  entrySide: "LONG",
+  timeframePolicy: "MULTI_TIMEFRAME",
+  conditions: [
+    {
+      id: "score-1h",
+      label: "1H score >= 70",
+      fact: "scanner.score",
+      timeframe: "1H",
+      operator: "GTE",
+      value: 70,
+      required: true,
+    },
+    {
+      id: "score-4h",
+      label: "4H score >= 65",
+      fact: "scanner.score",
+      timeframe: "4H",
+      operator: "GTE",
+      value: 65,
+      required: true,
+    },
+  ],
+};
+
+const fourHourCandidate: ScannerStrategyCandidate = {
+  ...candidate,
+  timeframe: "4H",
+  score: 74,
+  price: 64_700,
+  distancePercent: 0.6,
+  provenance: {
+    candleCutoff: 1_790_000,
+    snapshotIds: ["trendline:4h"],
+  },
+};
+
 describe("scanner Strategy Script adapter", () => {
   it("maps scanner output into stable Strategy Facts", () => {
     expect(scannerStrategyFacts(candidate)).toEqual({
@@ -89,5 +134,44 @@ describe("scanner Strategy Script adapter", () => {
     expect(evaluateScannerStrategy({ ...candidate, provenance: undefined }, script)).toBeNull();
     expect(strategyAcceptsScannerSide(script, "SHORT")).toBe(false);
     expect(evaluateScannerStrategy({ ...candidate, type: "SHORT" }, script)).toBeNull();
+  });
+
+  it("builds isolated facts per timeframe and evaluates one symbol across 1H + 4H", () => {
+    const facts = scannerStrategyFactsForCandidates([candidate, fourHourCandidate]);
+    expect(facts["1H:scanner.score"]).toBe(82);
+    expect(facts["4H:scanner.score"]).toBe(74);
+    expect(scannerStrategyTimeframes(mtfScript)).toEqual(["1H", "4H"]);
+    expect(validateScannerStrategyScript(mtfScript)).toEqual([]);
+
+    const result = evaluateMultiTimeframeScannerStrategy([candidate, fourHourCandidate], mtfScript);
+    expect(result?.evaluation.ready).toBe(true);
+    expect(result?.evaluation.context.timeframe).toBe("1H+4H");
+    expect(result?.evaluation.context.candleCutoff).toBe(1_790_000);
+    expect(result?.evaluation.context.snapshotIds).toEqual(["trendline:4h", "trendline:first", "trendline:second"]);
+    expect(result?.representative.timeframe).toBe("1H");
+  });
+
+  it("rejects MTF scripts that omit scopes, exceed three frames, or disagree on side", () => {
+    const missingScope: StrategyScript = {
+      ...mtfScript,
+      conditions: [{ ...mtfScript.conditions[0], timeframe: undefined }],
+    };
+    expect(validateScannerStrategyScript(missingScope)).toContain("SCANNER_TIMEFRAME_REQUIRED:score-1h");
+    expect(validateScannerStrategyScript(missingScope)).toContain("SCANNER_MULTI_TIMEFRAME_REQUIRES_TWO_FRAMES");
+
+    const fourFrames: StrategyScript = {
+      ...mtfScript,
+      conditions: [
+        ...mtfScript.conditions,
+        { ...mtfScript.conditions[0], id: "score-15m", timeframe: "15M" },
+        { ...mtfScript.conditions[0], id: "score-1d", timeframe: "1D" },
+      ],
+    };
+    expect(validateScannerStrategyScript(fourFrames)).toContain("SCANNER_MULTI_TIMEFRAME_MAX_THREE_FRAMES");
+
+    expect(evaluateMultiTimeframeScannerStrategy([
+      candidate,
+      { ...fourHourCandidate, type: "SHORT" },
+    ], mtfScript)).toBeNull();
   });
 });
