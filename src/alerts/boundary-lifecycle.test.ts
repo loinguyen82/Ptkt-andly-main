@@ -42,6 +42,37 @@ describe("boundary lifecycle", () => {
     expect(rejected.touchCount).toBe(1);
   });
 
+  it("counts a continuous multi-candle contact as one touch episode", () => {
+    const first = evaluateBoundaryLifecycle(
+      support,
+      candle(60_000, 101.1, 102, 100.4, 101.2),
+      undefined,
+      policy,
+    );
+    const second = evaluateBoundaryLifecycle(
+      support,
+      candle(120_000, 101.2, 101.8, 100.6, 101.3),
+      first,
+      policy,
+    );
+    const away = evaluateBoundaryLifecycle(
+      support,
+      candle(180_000, 102, 102.4, 101.8, 102.2),
+      second,
+      policy,
+    );
+    const returned = evaluateBoundaryLifecycle(
+      support,
+      candle(240_000, 101.2, 101.7, 100.5, 101.2),
+      away,
+      policy,
+    );
+
+    expect(first.touchCount).toBe(1);
+    expect(second.touchCount).toBe(1);
+    expect(returned.touchCount).toBe(2);
+  });
+
   it("turns persistent breaks into sticky invalidation", () => {
     const replay = evaluateBoundaryLifecycleSeries(
       support,
