@@ -41,6 +41,16 @@ const second = {
   volume: 12,
   closed: true,
 };
+const forming = {
+  openTime: 120_001,
+  closeTime: 180_000,
+  open: 101.2,
+  high: 105,
+  low: 94,
+  close: 95,
+  volume: 99,
+  closed: false,
+};
 
 function workspace(candles = [first, second]): SidekickWorkspaceContext {
   return {
@@ -93,5 +103,14 @@ describe("Sidekick boundary lifecycle grounding", () => {
     expect(enrichWorkspaceWithBoundaryLifecycles({ ...source, market: { ...source.market, symbol: "ETHUSDT" } }, snapshot).engine?.priceMap?.checkpoint?.lifecycle).toBeUndefined();
     expect(enrichWorkspaceWithBoundaryLifecycles({ ...source, market: { ...source.market, timeframe: "1H" } }, snapshot).engine?.priceMap?.checkpoint?.lifecycle).toBeUndefined();
     expect(enrichWorkspaceWithBoundaryLifecycles({ ...source, market: { ...source.market, asOfCloseTime: 119_999 } }, snapshot).engine?.priceMap?.checkpoint?.lifecycle).toBeUndefined();
+  });
+
+  it("ignores a forming candle after the snapshot cutoff", () => {
+    const result = enrichWorkspaceWithBoundaryLifecycles(workspace([first, second, forming]), snapshot);
+    expect(result.engine?.priceMap?.checkpoint?.lifecycle).toMatchObject({
+      state: "REJECTED",
+      candleCloseTime: 120_000,
+      touchCount: 1,
+    });
   });
 });
