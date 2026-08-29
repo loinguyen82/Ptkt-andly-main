@@ -180,6 +180,66 @@ describe("scanner Strategy Script adapter", () => {
     expect(evaluateScannerStrategy(candidate, indicatorScript)?.ready).toBe(true);
   });
 
+  it("accepts exact-cutoff immutable lifecycle facts and scopes them per timeframe", () => {
+    const withBoundary: ScannerStrategyCandidate = {
+      ...candidate,
+      boundaryLifecycle: {
+        boundaryId: "four-tab:BTCUSDT:1H:checkpoint:cluster-1",
+        state: "REJECTED",
+        previousState: "TOUCHED",
+        reason: "REJECTION_CONFIRMED",
+        candleCloseTime: candidate.provenance!.candleCutoff,
+        transition: true,
+        distanceToZoneBps: 7,
+        touchedThisCandle: true,
+        touchCount: 2,
+        breakStreak: 0,
+        lastTouchedAt: candidate.provenance!.candleCutoff,
+      },
+    };
+    const boundaryScript: StrategyScript = {
+      version: 1,
+      id: "boundary-reaction",
+      name: "Boundary reaction",
+      mode: "ALL",
+      entrySide: "LONG",
+      timeframePolicy: "PRIMARY",
+      conditions: [{
+        id: "reaction",
+        label: "Boundary rejected",
+        fact: "boundary.candidate.state",
+        operator: "EQ",
+        value: "REJECTED",
+        required: true,
+      }],
+    };
+
+    expect(validateScannerStrategyScript(boundaryScript)).toEqual([]);
+    expect(evaluateScannerStrategy(withBoundary, boundaryScript)?.ready).toBe(true);
+    expect(scannerStrategyFactsForCandidates([withBoundary])["1H:boundary.candidate.touchCount"]).toBe(2);
+    expect(evaluateScannerStrategy({
+      ...withBoundary,
+      boundaryLifecycle: { ...withBoundary.boundaryLifecycle!, candleCloseTime: 1_700_000 },
+    }, boundaryScript)).toBeNull();
+  });
+
+  it("requires timeframe scope for boundary lifecycle facts in MTF scripts", () => {
+    const invalid: StrategyScript = {
+      ...mtfScript,
+      conditions: [
+        ...mtfScript.conditions,
+        {
+          id: "boundary",
+          label: "Boundary rejected",
+          fact: "boundary.candidate.state",
+          operator: "EQ",
+          value: "REJECTED",
+        },
+      ],
+    };
+    expect(validateScannerStrategyScript(invalid)).toContain("SCANNER_TIMEFRAME_REQUIRED:boundary");
+  });
+
   it("rejects MTF scripts that omit scopes, exceed three frames, or disagree on side", () => {
     const missingScope: StrategyScript = {
       ...mtfScript,
