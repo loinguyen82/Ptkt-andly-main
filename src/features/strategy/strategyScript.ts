@@ -163,6 +163,22 @@ export function strategyScriptHash(script: StrategyScript): string {
   });
 }
 
+function conditionFactKey(condition: StrategyCondition): string {
+  const timeframe = condition.timeframe?.trim();
+  return timeframe ? `${timeframe}:${condition.fact}` : condition.fact;
+}
+
+function isBoundaryLifecycleFactKey(key: string): boolean {
+  return key.startsWith("boundary.") || key.includes(":boundary.");
+}
+
+function factsForEvaluationHash(script: StrategyScript, facts: StrategyFacts): StrategyFacts {
+  const referenced = new Set(script.conditions.map(conditionFactKey));
+  return Object.fromEntries(
+    Object.entries(facts).filter(([key]) => !isBoundaryLifecycleFactKey(key) || referenced.has(key)),
+  );
+}
+
 export function evaluateStrategyScript(
   script: StrategyScript,
   facts: StrategyFacts,
@@ -194,7 +210,7 @@ export function evaluateStrategyScript(
         : base.ready;
 
   const scriptHash = strategyScriptHash(normalized);
-  const factsHash = fingerprint(facts);
+  const factsHash = fingerprint(factsForEvaluationHash(normalized, facts));
   const evaluationId = fingerprint({ scriptHash, factsHash, context });
 
   return {

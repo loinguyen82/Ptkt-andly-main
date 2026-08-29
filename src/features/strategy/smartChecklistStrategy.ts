@@ -1,3 +1,4 @@
+import type { Candle } from "@/core/types";
 import type { FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
 import {
   binanceIntervalByTimeframe,
@@ -8,6 +9,7 @@ import {
   createMarketSeriesKey,
   marketDataStore,
 } from "@/features/market/market-data-store";
+import { fourTabBoundaryLifecycleFacts } from "./fourTabBoundaryLifecycle";
 import {
   fourTabStrategyFacts,
   fourTabStrategySnapshotIds,
@@ -34,9 +36,10 @@ export function evaluateFourTabStrategyScript(
     throw new Error("Smart Checklist requires a valid Four-Tab closed-candle cutoff");
   }
 
+  const lifecycleFacts = fourTabBoundaryLifecycleFacts(snapshot, matchingClosedMarketHistory(snapshot));
   return evaluateStrategyScript(
     script,
-    fourTabStrategyFacts(snapshot, closedMarketClose),
+    fourTabStrategyFacts(snapshot, closedMarketClose, lifecycleFacts),
     {
       symbol: snapshot.symbol,
       timeframe: snapshot.primaryTimeframe,
@@ -54,23 +57,37 @@ function binanceApiSymbol(displaySymbol: string): string {
   return displaySymbol.replace(/[^a-z0-9]/giu, "").toUpperCase();
 }
 
-/**
- * Returns only the close from the exact primary candle used by the current
- * Four-Tab snapshot. A live/forming price or a nearby closed candle is never
- * substituted, because that would break parity with historical replay.
- */
-export function matchingClosedMarketClose(snapshot: FourTabAnalysisSnapshot): number | undefined {
+/** Exact closed primary history through the Four-Tab cutoff; never includes forming candles. */
+export function matchingClosedMarketHistory(snapshot: FourTabAnalysisSnapshot): Candle[] {
   const timeframe = appTimeframe(snapshot.primaryTimeframe);
   const apiSymbol = binanceApiSymbol(snapshot.symbol);
   if (!timeframe || !apiSymbol || !Number.isSafeInteger(snapshot.asOfCloseTime) || snapshot.asOfCloseTime <= 0) {
-    return undefined;
+    return [];
   }
 
   const key = createMarketSeriesKey(apiSymbol, binanceIntervalByTimeframe[timeframe]);
-  const candle = marketDataStore
+  const candles = marketDataStore
     .getSnapshot(key)
     .closed
-    .find((item) => item.isClosed === true && item.closeTime === snapshot.asOfCloseTime);
+    .filter((item) => item.isClosed === true && item.closeTime <= snapshot.asOfCloseTime)
+    .map((item): Candle => ({
+      openTime: item.openTime,
+      closeTime: item.closeTime,
+      open: item.open,
+      high: item.high,
+      low: item.low,
+      close: item.close,
+      volume: item.volume,
+      closed: true,
+    }));
 
+  return candles.length > 0 && candles[candles.length - 1].closeTime === snapshot.asOfCloseTime
+    ? candles
+    : [];
+}
+
+/** Returns only the close from the exact primary candle used by the snapshot. */
+export function matchingClosedMarketClose(snapshot: FourTabAnalysisSnapshot): number | undefined {
+  const candle = matchingClosedMarketHistory(snapshot).slice(-1)[0];
   return candle && Number.isFinite(candle.close) && candle.close > 0 ? candle.close : undefined;
 }

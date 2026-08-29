@@ -1,4 +1,6 @@
+import type { BoundaryLifecycleEvaluation } from "@/alerts/boundary-lifecycle";
 import type { Timeframe } from "@/data/tradingData";
+import { boundaryLifecycleFacts } from "@/features/strategy/boundaryLifecycleFacts";
 import type { StrategyFacts } from "@/features/strategy/ruleEngine";
 import {
   evaluateStrategyScript,
@@ -18,6 +20,14 @@ export const SCANNER_STRATEGY_FACTS = {
   volumeRatio: "scanner.volumeRatio",
   timeframe: "scanner.timeframe",
   symbol: "market.symbol",
+  boundaryState: "boundary.candidate.state",
+  boundaryReason: "boundary.candidate.reason",
+  boundaryTransition: "boundary.candidate.transition",
+  boundaryDistanceBps: "boundary.candidate.distanceBps",
+  boundaryTouchedThisCandle: "boundary.candidate.touchedThisCandle",
+  boundaryTouchCount: "boundary.candidate.touchCount",
+  boundaryBreakStreak: "boundary.candidate.breakStreak",
+  boundaryLastTouchedAt: "boundary.candidate.lastTouchedAt",
 } as const;
 
 const SCANNER_FACT_SET = new Set<string>(Object.values(SCANNER_STRATEGY_FACTS));
@@ -44,6 +54,12 @@ export interface ScannerStrategyCandidate {
   macd?: number | null;
   volumeRatio?: number;
   provenance?: ScannerStrategyProvenance;
+  /**
+   * Only immutable zone-backed scanner sources may supply this. Dynamic
+   * trendline candidates intentionally leave it undefined because replaying a
+   * moving line as a static zone would create false historical evidence.
+   */
+  boundaryLifecycle?: BoundaryLifecycleEvaluation;
 }
 
 export interface ScannerMultiTimeframeEvaluation {
@@ -64,6 +80,7 @@ export function scannerStrategyFacts(candidate: ScannerStrategyCandidate): Strat
     [SCANNER_STRATEGY_FACTS.volumeRatio]: candidate.volumeRatio,
     [SCANNER_STRATEGY_FACTS.timeframe]: candidate.timeframe,
     [SCANNER_STRATEGY_FACTS.symbol]: candidate.symbol,
+    ...boundaryLifecycleFacts("boundary.candidate", candidate.boundaryLifecycle),
   };
 }
 
@@ -92,10 +109,19 @@ export function scannerStrategyTimeframes(script: StrategyScript): Timeframe[] {
   return SCANNER_TIMEFRAME_ORDER.filter((timeframe) => requested.has(timeframe));
 }
 
+function requiresScannerTimeframe(fact: string): boolean {
+  return fact.startsWith("scanner.") || fact.startsWith("boundary.candidate.");
+}
+
+function lifecycleMatchesProvenance(candidate: ScannerStrategyCandidate): boolean {
+  return !candidate.boundaryLifecycle
+    || Boolean(candidate.provenance && candidate.boundaryLifecycle.candleCloseTime === candidate.provenance.candleCutoff);
+}
+
 /**
  * TrendSpider-style MTF Scanner semantics: a single scan may reference up to
- * three timeframes. Scanner facts in MTF mode must state which timeframe they
- * belong to so a 1H condition can never accidentally consume a 4H value.
+ * three timeframes. Every scanner/boundary fact in MTF mode must state its
+ * timeframe so values can never leak across frames.
  */
 export function validateScannerStrategyScript(script: StrategyScript): string[] {
   const issues: string[] = [];
@@ -112,7 +138,7 @@ export function validateScannerStrategyScript(script: StrategyScript): string[] 
       continue;
     }
     if (timeframe) timeframes.add(timeframe);
-    if (script.timeframePolicy === "MULTI_TIMEFRAME" && condition.fact.startsWith("scanner.") && !timeframe) {
+    if (script.timeframePolicy === "MULTI_TIMEFRAME" && requiresScannerTimeframe(condition.fact) && !timeframe) {
       issues.push(`SCANNER_TIMEFRAME_REQUIRED:${condition.id}`);
     }
   }
@@ -129,7 +155,7 @@ export function evaluateScannerStrategy(
   candidate: ScannerStrategyCandidate,
   script: StrategyScript,
 ): StrategyScriptEvaluation | null {
-  if (!candidate.provenance || !strategyAcceptsScannerSide(script, candidate.type)) return null;
+  if (!candidate.provenance || !strategyAcceptsScannerSide(script, candidate.type) || !lifecycleMatchesProvenance(candidate)) return null;
   const unscoped = scannerStrategyFacts(candidate);
   const scoped = scannerStrategyFactsForCandidates([candidate]);
 
@@ -156,7 +182,7 @@ export function evaluateMultiTimeframeScannerStrategy(
   const byTimeframe = new Map<Timeframe, ScannerStrategyCandidate>();
   for (const candidate of candidates) byTimeframe.set(candidate.timeframe, candidate);
   const requiredCandidates = requiredTimeframes.map((timeframe) => byTimeframe.get(timeframe));
-  if (requiredCandidates.some((candidate) => !candidate?.provenance)) return null;
+  if (requiredCandidates.some((candidate) => !candidate?.provenance || !lifecycleMatchesProvenance(candidate))) return null;
 
   const complete = requiredCandidates as ScannerStrategyCandidate[];
   const symbol = complete[0]?.symbol;
