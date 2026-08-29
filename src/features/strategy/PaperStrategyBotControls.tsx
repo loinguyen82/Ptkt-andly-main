@@ -182,7 +182,7 @@ export default function PaperStrategyBotControls({ snapshot, selected, entries }
                   className="h-8 w-full rounded-[4px] border border-[#2b3139] bg-[#181a20] px-2 text-[10px] text-[#eaecef]"
                 >
                   <option value="">Không dùng exit script</option>
-                  {exitEntries.map(({ script }) => <option key={script.id} value={script.id}>{script.name}</option>)}
+                  {exitEntries.map(({ script }) => <option key={script.id} value={script.id}>{`Exit · ${script.name}`}</option>)}
                 </select>
               </label>
               <label className="block">
