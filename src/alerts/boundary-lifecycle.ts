@@ -160,7 +160,7 @@ export function evaluateBoundaryLifecycle(
   }
 
   const touchedThisCandle = candleTouchesZone(candle, boundary.zone);
-  const isNewTouch = touchedThisCandle && previous?.state !== "TOUCHED";
+  const isNewTouch = touchedThisCandle && previous?.touchedThisCandle !== true;
   const touchCount = (previous?.touchCount ?? 0) + (isNewTouch ? 1 : 0);
   const lastTouchedAt = touchedThisCandle ? candle.closeTime : previous?.lastTouchedAt;
   const distanceToZoneBps = distanceToBoundaryZoneBps(candle.close, boundary.zone);
