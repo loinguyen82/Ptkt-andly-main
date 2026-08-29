@@ -18,15 +18,16 @@ export function boundaryLifecycleFacts(
 ): StrategyFacts {
   const normalizedPrefix = prefix.trim().replace(/\.+$/u, "");
   if (!normalizedPrefix) throw new Error("Boundary lifecycle fact prefix is required");
+  if (!lifecycle) return {};
 
   return {
-    [`${normalizedPrefix}.state`]: lifecycle?.state,
-    [`${normalizedPrefix}.reason`]: lifecycle?.reason,
-    [`${normalizedPrefix}.transition`]: lifecycle?.transition,
-    [`${normalizedPrefix}.distanceBps`]: lifecycle?.distanceToZoneBps,
-    [`${normalizedPrefix}.touchedThisCandle`]: lifecycle?.touchedThisCandle,
-    [`${normalizedPrefix}.touchCount`]: lifecycle?.touchCount,
-    [`${normalizedPrefix}.breakStreak`]: lifecycle?.breakStreak,
-    [`${normalizedPrefix}.lastTouchedAt`]: lifecycle?.lastTouchedAt,
+    [`${normalizedPrefix}.state`]: lifecycle.state,
+    [`${normalizedPrefix}.reason`]: lifecycle.reason,
+    [`${normalizedPrefix}.transition`]: lifecycle.transition,
+    [`${normalizedPrefix}.distanceBps`]: lifecycle.distanceToZoneBps,
+    [`${normalizedPrefix}.touchedThisCandle`]: lifecycle.touchedThisCandle,
+    [`${normalizedPrefix}.touchCount`]: lifecycle.touchCount,
+    [`${normalizedPrefix}.breakStreak`]: lifecycle.breakStreak,
+    [`${normalizedPrefix}.lastTouchedAt`]: lifecycle.lastTouchedAt,
   };
 }
