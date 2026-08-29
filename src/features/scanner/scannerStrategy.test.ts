@@ -60,6 +60,14 @@ describe("scanner Strategy Script adapter", () => {
       "scanner.confirmedReactions": 2,
       "scanner.timeframe": "1H",
       "market.symbol": "BTC/USDT",
+      "boundary.candidate.state": undefined,
+      "boundary.candidate.reason": undefined,
+      "boundary.candidate.transition": undefined,
+      "boundary.candidate.distanceBps": undefined,
+      "boundary.candidate.touchedThisCandle": undefined,
+      "boundary.candidate.touchCount": undefined,
+      "boundary.candidate.breakStreak": undefined,
+      "boundary.candidate.lastTouchedAt": undefined,
     });
   });
 
@@ -83,6 +91,60 @@ describe("scanner Strategy Script adapter", () => {
     expect(first?.scriptHash).toBeTruthy();
     expect(first?.factsHash).toBeTruthy();
     expect(first?.evaluationId).toBe(second?.evaluationId);
+  });
+
+  it("adds lifecycle facts only when an immutable boundary source supplies exact-cutoff state", () => {
+    const withBoundary: ScannerStrategyCandidate = {
+      ...candidate,
+      boundaryLifecycle: {
+        boundaryId: "four-tab:BTCUSDT:1H:checkpoint:cluster-1",
+        state: "REJECTED",
+        previousState: "TOUCHED",
+        reason: "REJECTION_CONFIRMED",
+        candleCloseTime: candidate.provenance!.candleCutoff,
+        transition: true,
+        distanceToZoneBps: 7,
+        touchedThisCandle: true,
+        touchCount: 2,
+        breakStreak: 0,
+        lastTouchedAt: candidate.provenance!.candleCutoff,
+      },
+    };
+    const lifecycleScript: StrategyScript = {
+      ...script,
+      id: "scanner-boundary-rejection",
+      conditions: [{
+        id: "reaction",
+        label: "Boundary rejected",
+        fact: "boundary.candidate.state",
+        operator: "EQ",
+        value: "REJECTED",
+        required: true,
+      }],
+    };
+
+    expect(evaluateScannerStrategy(withBoundary, lifecycleScript)?.ready).toBe(true);
+    expect(scannerStrategyFacts(withBoundary)["boundary.candidate.touchCount"]).toBe(2);
+  });
+
+  it("fails closed when boundary state and scanner provenance are from different cutoffs", () => {
+    const staleBoundary: ScannerStrategyCandidate = {
+      ...candidate,
+      boundaryLifecycle: {
+        boundaryId: "boundary-1",
+        state: "TOUCHED",
+        reason: "PRICE_TOUCHED",
+        candleCloseTime: candidate.provenance!.candleCutoff - 60_000,
+        transition: true,
+        distanceToZoneBps: 0,
+        touchedThisCandle: true,
+        touchCount: 1,
+        breakStreak: 0,
+        lastTouchedAt: candidate.provenance!.candleCutoff - 60_000,
+      },
+    };
+
+    expect(evaluateScannerStrategy(staleBoundary, script)).toBeNull();
   });
 
   it("fails closed when provenance is missing or entry side is incompatible", () => {
