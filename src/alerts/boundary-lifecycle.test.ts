@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Candle } from "@/core/types";
 import {
   evaluateBoundaryLifecycle,
+  evaluateBoundaryLifecycleSeries,
   type BoundaryDefinition,
   type BoundaryLifecyclePolicy,
 } from "./boundary-lifecycle";
@@ -116,6 +117,27 @@ describe("boundary lifecycle", () => {
 
     expect(result.state).toBe("REJECTED");
     expect(result.touchCount).toBe(1);
+  });
+
+  it("replays the same transition semantics and ignores candles before boundary creation", () => {
+    const history = [
+      candle(60_000, { open: 102, high: 102, low: 102, close: 102 }),
+      candle(120_000, { open: 101.15, high: 101.15, low: 101.12, close: 101.12 }),
+      candle(180_000, { open: 101.1, high: 102, low: 100.4, close: 101.2 }),
+      candle(240_000, { open: 100.2, high: 100.4, low: 99.7, close: 99.8 }),
+      candle(300_000, { open: 99.8, high: 99.9, low: 99.6, close: 99.75 }),
+    ];
+
+    const replay = evaluateBoundaryLifecycleSeries(support, history, policy, 120_000);
+
+    expect(replay.map((item) => item.state)).toEqual([
+      "APPROACHING",
+      "REJECTED",
+      "BROKEN",
+      "INVALIDATED",
+    ]);
+    expect(replay.at(-1)?.touchCount).toBe(2);
+    expect(replay.at(-1)?.reason).toBe("BREAK_PERSISTED");
   });
 
   it("rejects forming candles and non-monotonic state updates", () => {
