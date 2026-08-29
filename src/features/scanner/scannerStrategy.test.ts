@@ -47,6 +47,9 @@ const candidate: ScannerStrategyCandidate = {
   distancePercent: 0.2,
   touches: 4,
   confirmedReactions: 2,
+  rsi: 62.5,
+  macd: 120,
+  volumeRatio: 1.4,
   provenance: {
     candleCutoff: 1_800_000,
     snapshotIds: ["trendline:second", "trendline:first"],
@@ -88,6 +91,9 @@ const fourHourCandidate: ScannerStrategyCandidate = {
   score: 74,
   price: 64_700,
   distancePercent: 0.6,
+  rsi: 58,
+  macd: 80,
+  volumeRatio: 1.1,
   provenance: {
     candleCutoff: 1_790_000,
     snapshotIds: ["trendline:4h"],
@@ -103,6 +109,9 @@ describe("scanner Strategy Script adapter", () => {
       "scanner.distancePercent": 0.2,
       "scanner.touches": 4,
       "scanner.confirmedReactions": 2,
+      "scanner.rsi": 62.5,
+      "scanner.macd": 120,
+      "scanner.volumeRatio": 1.4,
       "scanner.timeframe": "1H",
       "market.symbol": "BTC/USDT",
     });
@@ -140,6 +149,8 @@ describe("scanner Strategy Script adapter", () => {
     const facts = scannerStrategyFactsForCandidates([candidate, fourHourCandidate]);
     expect(facts["1H:scanner.score"]).toBe(82);
     expect(facts["4H:scanner.score"]).toBe(74);
+    expect(facts["1H:scanner.rsi"]).toBe(62.5);
+    expect(facts["4H:scanner.volumeRatio"]).toBe(1.1);
     expect(scannerStrategyTimeframes(mtfScript)).toEqual(["1H", "4H"]);
     expect(validateScannerStrategyScript(mtfScript)).toEqual([]);
 
@@ -149,6 +160,24 @@ describe("scanner Strategy Script adapter", () => {
     expect(result?.evaluation.context.candleCutoff).toBe(1_800_000);
     expect(result?.evaluation.context.snapshotIds).toEqual(["trendline:4h", "trendline:first", "trendline:second"]);
     expect(result?.representative.timeframe).toBe("1H");
+  });
+
+  it("accepts RSI, MACD and volume ratio in Scanner scripts", () => {
+    const indicatorScript: StrategyScript = {
+      version: 1,
+      id: "indicator-confirmation",
+      name: "Indicator confirmation",
+      mode: "ALL",
+      entrySide: "BOTH",
+      timeframePolicy: "PRIMARY",
+      conditions: [
+        { id: "rsi", label: "RSI >= 55", fact: "scanner.rsi", operator: "GTE", value: 55 },
+        { id: "macd", label: "MACD > 0", fact: "scanner.macd", operator: "GT", value: 0 },
+        { id: "volume", label: "Volume >= baseline", fact: "scanner.volumeRatio", operator: "GTE", value: 1 },
+      ],
+    };
+    expect(validateScannerStrategyScript(indicatorScript)).toEqual([]);
+    expect(evaluateScannerStrategy(candidate, indicatorScript)?.ready).toBe(true);
   });
 
   it("rejects MTF scripts that omit scopes, exceed three frames, or disagree on side", () => {
