@@ -1,4 +1,6 @@
+import type { BoundaryLifecycleEvaluation } from "@/alerts/boundary-lifecycle";
 import type { Timeframe } from "@/data/tradingData";
+import { boundaryLifecycleFacts } from "@/features/strategy/boundaryLifecycleFacts";
 import type { StrategyFacts } from "@/features/strategy/ruleEngine";
 import {
   evaluateStrategyScript,
@@ -15,6 +17,14 @@ export const SCANNER_STRATEGY_FACTS = {
   confirmedReactions: "scanner.confirmedReactions",
   timeframe: "scanner.timeframe",
   symbol: "market.symbol",
+  boundaryState: "boundary.candidate.state",
+  boundaryReason: "boundary.candidate.reason",
+  boundaryTransition: "boundary.candidate.transition",
+  boundaryDistanceBps: "boundary.candidate.distanceBps",
+  boundaryTouchedThisCandle: "boundary.candidate.touchedThisCandle",
+  boundaryTouchCount: "boundary.candidate.touchCount",
+  boundaryBreakStreak: "boundary.candidate.breakStreak",
+  boundaryLastTouchedAt: "boundary.candidate.lastTouchedAt",
 } as const;
 
 export interface ScannerStrategyProvenance {
@@ -32,6 +42,12 @@ export interface ScannerStrategyCandidate {
   touches: number;
   confirmedReactions: number;
   provenance?: ScannerStrategyProvenance;
+  /**
+   * Optional only for scanner sources backed by an immutable price boundary.
+   * Dynamic trendline candidates intentionally leave this undefined because a
+   * static replay would misrepresent their historical geometry.
+   */
+  boundaryLifecycle?: BoundaryLifecycleEvaluation;
 }
 
 export function scannerStrategyFacts(candidate: ScannerStrategyCandidate): StrategyFacts {
@@ -44,6 +60,7 @@ export function scannerStrategyFacts(candidate: ScannerStrategyCandidate): Strat
     [SCANNER_STRATEGY_FACTS.confirmedReactions]: candidate.confirmedReactions,
     [SCANNER_STRATEGY_FACTS.timeframe]: candidate.timeframe,
     [SCANNER_STRATEGY_FACTS.symbol]: candidate.symbol,
+    ...boundaryLifecycleFacts("boundary.candidate", candidate.boundaryLifecycle),
   };
 }
 
@@ -56,6 +73,10 @@ export function evaluateScannerStrategy(
   script: StrategyScript,
 ): StrategyScriptEvaluation | null {
   if (!candidate.provenance || !strategyAcceptsScannerSide(script, candidate.type)) return null;
+  if (
+    candidate.boundaryLifecycle
+    && candidate.boundaryLifecycle.candleCloseTime !== candidate.provenance.candleCutoff
+  ) return null;
 
   return evaluateStrategyScript(
     script,
