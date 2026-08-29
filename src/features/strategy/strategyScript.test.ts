@@ -93,6 +93,39 @@ describe("strategyScript", () => {
     expect(evaluateStrategyScript(anyScript, { volumeRatio: 2 }, context).ready).toBe(false);
   });
 
+  it("supports NONE as a strict no-condition-matched filter", () => {
+    const noneScript: StrategyScript = {
+      ...weightedScript,
+      id: "none",
+      mode: "NONE",
+      minCoverage: 1,
+      conditions: weightedScript.conditions.map((condition) => ({ ...condition, required: false })),
+    };
+
+    expect(evaluateStrategyScript(noneScript, { trend: "BEARISH", volumeRatio: 0.5 }, context).ready).toBe(true);
+    expect(evaluateStrategyScript(noneScript, { trend: "BULLISH", volumeRatio: 0.5 }, context).ready).toBe(false);
+    expect(evaluateStrategyScript(noneScript, { trend: "BEARISH" }, context).ready).toBe(false);
+  });
+
+  it("uses timeframe-scoped facts and includes timeframe in executable provenance", () => {
+    const scoped: StrategyScript = {
+      ...weightedScript,
+      id: "scoped",
+      mode: "ALL",
+      conditions: [
+        { id: "trend-1h", label: "1H trend", fact: "trend", timeframe: "1H", operator: "EQ", value: "BULLISH" },
+      ],
+    };
+    const moved: StrategyScript = {
+      ...scoped,
+      conditions: scoped.conditions.map((condition) => ({ ...condition, timeframe: "4H" })),
+    };
+
+    expect(evaluateStrategyScript(scoped, { "1H:trend": "BULLISH" }, context).ready).toBe(true);
+    expect(evaluateStrategyScript(moved, { "1H:trend": "BULLISH" }, context).ready).toBe(false);
+    expect(strategyScriptHash(moved)).not.toBe(strategyScriptHash(scoped));
+  });
+
   it("rejects malformed scripts and missing cutoff provenance", () => {
     const invalid: StrategyScript = {
       ...weightedScript,
