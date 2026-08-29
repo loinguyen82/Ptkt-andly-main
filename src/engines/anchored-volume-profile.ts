@@ -16,6 +16,15 @@ export interface AnchoredVolumeProfileSnapshot extends VolumeProfileResult {
   readonly anchorIndex: number;
 }
 
+function normalizedConfig(policy: AnchoredVolumeProfilePolicy, profileSnapshotId?: string) {
+  return {
+    anchor: policy.anchor,
+    binCount: policy.binCount ?? 24,
+    valueFraction: policy.valueFraction ?? 0.7,
+    ...(profileSnapshotId ? { profileSnapshotId } : {}),
+  };
+}
+
 function validatePolicy(policy: AnchoredVolumeProfilePolicy): void {
   if (policy.anchor.type === "CUSTOM") {
     if (!Number.isFinite(policy.anchor.closeTime) || policy.anchor.closeTime <= 0) {
@@ -23,6 +32,12 @@ function validatePolicy(policy: AnchoredVolumeProfilePolicy): void {
     }
   } else if (!Number.isInteger(policy.anchor.lookback) || policy.anchor.lookback <= 0) {
     throw new Error("Anchored Volume Profile lookback must be a positive integer");
+  }
+  if (policy.binCount !== undefined && (!Number.isInteger(policy.binCount) || policy.binCount <= 0)) {
+    throw new Error("Anchored Volume Profile binCount must be a positive integer");
+  }
+  if (policy.valueFraction !== undefined && (!Number.isFinite(policy.valueFraction) || policy.valueFraction <= 0 || policy.valueFraction > 1)) {
+    throw new Error("Anchored Volume Profile valueFraction must be in (0, 1]");
   }
 }
 
@@ -32,18 +47,18 @@ export function calculateAnchoredVolumeProfile(
 ): EngineSnapshot<AnchoredVolumeProfileSnapshot | null> {
   validatePolicy(policy);
   const candles = confirmedCandles(context.candles, context.asOfCloseTime);
-  const empty = (config: unknown) => buildSnapshot({
+  const empty = (profileSnapshotId?: string) => buildSnapshot({
     engineId: "ANCHORED_VOLUME_PROFILE",
     engineVersion: "1.0.0",
     candles,
     asOfCloseTime: context.asOfCloseTime,
-    config,
+    config: normalizedConfig(policy, profileSnapshotId),
     payload: null,
   });
-  if (!candles.length) return empty(policy);
+  if (!candles.length) return empty();
 
   const anchorIndex = resolveAnchoredCandleIndex(candles, policy.anchor);
-  if (anchorIndex < 0) return empty(policy);
+  if (anchorIndex < 0) return empty();
 
   const anchorCandle = candles[anchorIndex];
   const anchoredCandles = candles.slice(anchorIndex);
@@ -59,24 +74,14 @@ export function calculateAnchoredVolumeProfile(
     ...(policy.valueFraction !== undefined ? { valueFraction: policy.valueFraction } : {}),
     ...(lowerCandles ? { lowerCandles } : {}),
   });
-  if (profile.payload.source === "UNAVAILABLE") {
-    return empty({
-      anchor: policy.anchor,
-      profileSnapshotId: profile.snapshotId,
-    });
-  }
+  if (profile.payload.source === "UNAVAILABLE") return empty(profile.snapshotId);
 
   return buildSnapshot({
     engineId: "ANCHORED_VOLUME_PROFILE",
     engineVersion: "1.0.0",
     candles,
     asOfCloseTime: context.asOfCloseTime,
-    config: {
-      anchor: policy.anchor,
-      binCount: policy.binCount ?? 24,
-      valueFraction: policy.valueFraction ?? 0.7,
-      profileSnapshotId: profile.snapshotId,
-    },
+    config: normalizedConfig(policy, profile.snapshotId),
     payload: {
       ...profile.payload,
       anchorType: policy.anchor.type,
