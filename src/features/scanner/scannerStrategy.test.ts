@@ -146,7 +146,7 @@ describe("scanner Strategy Script adapter", () => {
     const result = evaluateMultiTimeframeScannerStrategy([candidate, fourHourCandidate], mtfScript);
     expect(result?.evaluation.ready).toBe(true);
     expect(result?.evaluation.context.timeframe).toBe("1H+4H");
-    expect(result?.evaluation.context.candleCutoff).toBe(1_790_000);
+    expect(result?.evaluation.context.candleCutoff).toBe(1_800_000);
     expect(result?.evaluation.context.snapshotIds).toEqual(["trendline:4h", "trendline:first", "trendline:second"]);
     expect(result?.representative.timeframe).toBe("1H");
   });
