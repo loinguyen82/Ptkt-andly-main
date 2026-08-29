@@ -2,6 +2,7 @@ import { confirmedCandles, type AnalysisContext, type EngineSnapshot } from "@/c
 import { fingerprint } from "@/core/fingerprint";
 import { analyzeStructure, analyzeHorizontalZones, analyzeVolatilityRegime, previousCalendarHighLow } from "@/engines/structure-hierarchy";
 import { analyzeSupportResistanceHeatmap } from "@/engines/support-resistance-heatmap";
+import { analyzeChartPatterns } from "@/engines/chart-patterns";
 import { calculateAnchoredVwap } from "@/engines/anchored-vwap";
 import { calculateAnchoredVolumeProfile } from "@/engines/anchored-volume-profile";
 import { detectLiquidityPools, detectSweeps } from "@/engines/liquidity-pools";
@@ -10,6 +11,7 @@ import { assessParticipation, calculateVolumeProfile, calculateVwap } from "@/en
 import { buildEvidenceGroups } from "./evidence-graph";
 import { adaptFib, adaptIchimoku, adaptPivot, adaptTrendline, ichimokuSnapshotIdentity } from "./existing-engine-adapters";
 import { adaptAnchoredVolumeProfile, adaptAnchoredVwap, adaptSupportResistanceHeatmap } from "./heatmap-avwap-adapters";
+import { adaptChartPatterns } from "./chart-pattern-adapter";
 import { buildTargetRoute, type TargetRoute } from "./target-graph-v2";
 import { DEFAULT_ANALYSIS_SOURCE_SETTINGS, type AnalysisSourceSettings } from "@/contracts/analysis-source-settings";
 import { sourceEnabled } from "@/contracts/analysis-source-settings";
@@ -46,13 +48,13 @@ export class FourTabAnalysisOrchestrator {
     const latestClosedCandle = closedCandles.at(-1);
     const price = latestClosedCandle?.close ?? 0;
     const anchoredVolumeAnchor = { type: "HIGHEST_VOLUME" as const, lookback: 96 };
-    const structure = analyzeStructure(context); const zones = analyzeHorizontalZones(context, structure.payload ?? { direction: "TRANSITION", pivots: [], events: [] }); const heatmap = analyzeSupportResistanceHeatmap(context); const regime = analyzeVolatilityRegime(context); const vwap = calculateVwap(context); const anchoredVwap = volumeEnabled ? calculateAnchoredVwap(context, { anchor: anchoredVolumeAnchor, bandMultipliers: [1, 2] }) : null; const profile = calculateVolumeProfile(context, { lowerCandles: protectedSources.lowerCandles }); const anchoredVolumeProfile = volumeEnabled ? calculateAnchoredVolumeProfile(context, { anchor: anchoredVolumeAnchor, lowerCandles: protectedSources.lowerCandles }) : null; const participation = assessParticipation(context); const pools = detectLiquidityPools(context, zones.payload ?? []);
+    const structure = analyzeStructure(context); const zones = analyzeHorizontalZones(context, structure.payload ?? { direction: "TRANSITION", pivots: [], events: [] }); const heatmap = analyzeSupportResistanceHeatmap(context); const chartPatterns = analyzeChartPatterns(context); const regime = analyzeVolatilityRegime(context); const vwap = calculateVwap(context); const anchoredVwap = volumeEnabled ? calculateAnchoredVwap(context, { anchor: anchoredVolumeAnchor, bandMultipliers: [1, 2] }) : null; const profile = calculateVolumeProfile(context, { lowerCandles: protectedSources.lowerCandles }); const anchoredVolumeProfile = volumeEnabled ? calculateAnchoredVolumeProfile(context, { anchor: anchoredVolumeAnchor, lowerCandles: protectedSources.lowerCandles }) : null; const participation = assessParticipation(context); const pools = detectLiquidityPools(context, zones.payload ?? []);
     const breakoutZone = [...(zones.payload ?? [])].sort((left, right) => { const distance = (zone: { low: number; high: number }) => price < zone.low ? zone.low - price : price > zone.high ? price - zone.high : 0; return distance(left.zone) - distance(right.zone) || left.id.localeCompare(right.id); })[0];
     const breakoutVolumeHistory = closedCandles.slice(-21, -1);
     const breakoutAverageVolume = breakoutVolumeHistory.length > 0 ? breakoutVolumeHistory.reduce((sum, candle) => sum + candle.volume, 0) / breakoutVolumeHistory.length : undefined;
     const sweeps = detectSweeps(context, pools.payload ?? []); const breakout = breakoutZone ? assessBreakoutQuality(context, breakoutZone.zone, regime.payload?.atr ?? 0, breakoutAverageVolume) : null;
     const previousDay = previousCalendarHighLow(context, "DAY"); const previousWeek = previousCalendarHighLow(context, "WEEK"); const previousMonth = previousCalendarHighLow(context, "MONTH");
-    const engineEntries: readonly (readonly [string, EngineSnapshot<unknown>])[] = [["STRUCTURE_HIERARCHY", structure], ["HORIZONTAL_ZONES", zones], ["SUPPORT_RESISTANCE_HEATMAP", heatmap], ["VOLATILITY_REGIME", regime], ["VWAP", vwap], ...(anchoredVwap ? [["ANCHORED_VWAP", anchoredVwap] as const] : []), ["VOLUME_PROFILE", profile], ...(anchoredVolumeProfile ? [["ANCHORED_VOLUME_PROFILE", anchoredVolumeProfile] as const] : []), ["PARTICIPATION", participation], ["LIQUIDITY_POOLS", pools], ["LIQUIDITY_SWEEPS", sweeps], ["PREVIOUS_DAY", previousDay], ["PREVIOUS_WEEK", previousWeek], ["PREVIOUS_MONTH", previousMonth], ...(breakout ? [["BREAKOUT_QUALITY", breakout] as const] : [])];
+    const engineEntries: readonly (readonly [string, EngineSnapshot<unknown>])[] = [["STRUCTURE_HIERARCHY", structure], ["HORIZONTAL_ZONES", zones], ["SUPPORT_RESISTANCE_HEATMAP", heatmap], ["CHART_PATTERNS", chartPatterns], ["VOLATILITY_REGIME", regime], ["VWAP", vwap], ...(anchoredVwap ? [["ANCHORED_VWAP", anchoredVwap] as const] : []), ["VOLUME_PROFILE", profile], ...(anchoredVolumeProfile ? [["ANCHORED_VOLUME_PROFILE", anchoredVolumeProfile] as const] : []), ["PARTICIPATION", participation], ["LIQUIDITY_POOLS", pools], ["LIQUIDITY_SWEEPS", sweeps], ["PREVIOUS_DAY", previousDay], ["PREVIOUS_WEEK", previousWeek], ["PREVIOUS_MONTH", previousMonth], ...(breakout ? [["BREAKOUT_QUALITY", breakout] as const] : [])];
     const engines = engineEntries.map((entry) => entry[1]);
     const protectedResults = [
       !sourceEnabled(effectiveSourceSettings, "AUTO_FIB") ? adaptFib(null) : adaptFib(protectedSources.fib),
@@ -61,6 +63,7 @@ export class FourTabAnalysisOrchestrator {
       !sourceEnabled(effectiveSourceSettings, "ICHIMOKU") ? adaptIchimoku(null) : adaptIchimoku(protectedSources.ichimoku),
     ];
     const heatmapResult = adaptSupportResistanceHeatmap(heatmap);
+    const chartPatternResult = adaptChartPatterns(chartPatterns);
     const anchoredVwapResult = adaptAnchoredVwap(anchoredVwap);
     const anchoredVolumeProfileResult = adaptAnchoredVolumeProfile(anchoredVolumeProfile);
     const protectedSnapshotIds = Object.fromEntries([
@@ -77,7 +80,7 @@ export class FourTabAnalysisOrchestrator {
     const protectedObjects = protectedResults.flatMap((result) => result.objects);
     const protectedEvidence = protectedResults.flatMap((result) => result.evidence);
     const nativeLevels = [...heatmapResult.levels, ...anchoredVwapResult.levels, ...anchoredVolumeProfileResult.levels];
-    const nativeObjects = [...heatmapResult.objects, ...anchoredVwapResult.objects, ...anchoredVolumeProfileResult.objects];
+    const nativeObjects = [...heatmapResult.objects, ...chartPatternResult.objects, ...anchoredVwapResult.objects, ...anchoredVolumeProfileResult.objects];
     const nativeEvidence = [...heatmapResult.evidence, ...anchoredVwapResult.evidence, ...anchoredVolumeProfileResult.evidence];
     const evidenceGroups = buildEvidenceGroups([...protectedEvidence, ...nativeEvidence]);
     const strengthByLevelId = new Map(evidenceGroups.flatMap((group) => group.members.map((item) => [item.id, group.effectiveStrength] as const)));
