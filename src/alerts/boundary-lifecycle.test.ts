@@ -129,6 +129,7 @@ describe("boundary lifecycle", () => {
     ];
 
     const replay = evaluateBoundaryLifecycleSeries(support, history, policy, 120_000);
+    const last = replay[replay.length - 1];
 
     expect(replay.map((item) => item.state)).toEqual([
       "APPROACHING",
@@ -136,8 +137,8 @@ describe("boundary lifecycle", () => {
       "BROKEN",
       "INVALIDATED",
     ]);
-    expect(replay.at(-1)?.touchCount).toBe(2);
-    expect(replay.at(-1)?.reason).toBe("BREAK_PERSISTED");
+    expect(last?.touchCount).toBe(2);
+    expect(last?.reason).toBe("BREAK_PERSISTED");
   });
 
   it("rejects forming candles and non-monotonic state updates", () => {
