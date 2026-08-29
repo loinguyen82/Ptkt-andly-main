@@ -33,12 +33,13 @@ function context(candles: readonly Candle[]): AnalysisContext {
   };
 }
 
-describe("Four-Tab heatmap and anchored volume integration", () => {
+describe("Four-Tab native engine integration", () => {
   it("registers deterministic native engine provenance and chart objects", () => {
     const result = new FourTabAnalysisOrchestrator().analyze(context(waveCandles()));
 
     expect(result.engineSnapshotIds).toMatchObject({
       SUPPORT_RESISTANCE_HEATMAP: expect.any(String),
+      CHART_PATTERNS: expect.any(String),
       ANCHORED_VWAP: expect.any(String),
       ANCHORED_VOLUME_PROFILE: expect.any(String),
       HORIZONTAL_ZONES: expect.any(String),
@@ -46,12 +47,15 @@ describe("Four-Tab heatmap and anchored volume integration", () => {
     expect(result.chartObjects?.some((object) => object.sourceEngine === "SUPPORT_RESISTANCE_HEATMAP" && object.rendererKind === "ZONE")).toBe(true);
     expect(result.chartObjects?.some((object) => object.sourceEngine === "ANCHORED_VWAP" && object.rendererKind === "INDICATOR_COMPONENT")).toBe(true);
     expect(result.chartObjects?.some((object) => object.sourceEngine === "ANCHORED_VOLUME_PROFILE" && (object.rendererKind === "LEVEL" || object.rendererKind === "ZONE"))).toBe(true);
+    // Pattern snapshots are always registered for provenance even if no actionable
+    // current pattern exists; only actionable/recent patterns emit chart objects.
+    expect(result.engineSnapshotIds.CHART_PATTERNS).toBeTruthy();
     // Horizontal zones stay registered for liquidity/breakout provenance even though
     // Heatmap becomes the horizontal route/confluence source when it has cells.
     expect(result.engineSnapshotIds.HORIZONTAL_ZONES).toBeTruthy();
   });
 
-  it("keeps Heatmap active but removes anchored volume studies when volume source is disabled", () => {
+  it("keeps non-volume native engines active when volume source is disabled", () => {
     const result = new FourTabAnalysisOrchestrator().analyze(
       context(waveCandles()),
       {},
@@ -59,6 +63,7 @@ describe("Four-Tab heatmap and anchored volume integration", () => {
     );
 
     expect(result.engineSnapshotIds.SUPPORT_RESISTANCE_HEATMAP).toBeTruthy();
+    expect(result.engineSnapshotIds.CHART_PATTERNS).toBeTruthy();
     expect(result.engineSnapshotIds.ANCHORED_VWAP).toBeUndefined();
     expect(result.engineSnapshotIds.ANCHORED_VOLUME_PROFILE).toBeUndefined();
     expect(result.chartObjects?.some((object) => object.sourceEngine === "SUPPORT_RESISTANCE_HEATMAP")).toBe(true);
@@ -70,7 +75,7 @@ describe("Four-Tab heatmap and anchored volume integration", () => {
     });
   });
 
-  it("ignores a forming terminal candle across native heatmap and anchored volume engines", () => {
+  it("ignores a forming terminal candle across native closed-candle engines", () => {
     const closed = waveCandles();
     const baseline = new FourTabAnalysisOrchestrator().analyze(context(closed));
     const forming: Candle = {
@@ -86,6 +91,7 @@ describe("Four-Tab heatmap and anchored volume integration", () => {
     const withForming = new FourTabAnalysisOrchestrator().analyze(context([...closed, forming]));
 
     expect(withForming.engineSnapshotIds.SUPPORT_RESISTANCE_HEATMAP).toBe(baseline.engineSnapshotIds.SUPPORT_RESISTANCE_HEATMAP);
+    expect(withForming.engineSnapshotIds.CHART_PATTERNS).toBe(baseline.engineSnapshotIds.CHART_PATTERNS);
     expect(withForming.engineSnapshotIds.ANCHORED_VWAP).toBe(baseline.engineSnapshotIds.ANCHORED_VWAP);
     expect(withForming.engineSnapshotIds.ANCHORED_VOLUME_PROFILE).toBe(baseline.engineSnapshotIds.ANCHORED_VOLUME_PROFILE);
   });
