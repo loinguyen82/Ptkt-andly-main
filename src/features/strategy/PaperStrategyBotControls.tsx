@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { timeframes, type Timeframe } from "@/data/tradingData";
 import type { FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
 import { marketDataStore } from "@/features/market/market-data-store";
 import type { DemoMarginMode } from "@/features/futures-demo/demoFuturesEngine";
@@ -25,6 +26,10 @@ interface PaperStrategyBotControlsProps {
 
 function suggestedDirection(script?: StrategyScript): PaperStrategyBotDirection {
   return script?.entrySide === "SHORT" ? "SHORT" : "LONG";
+}
+
+function paperBotTimeframe(value: string): Timeframe | undefined {
+  return timeframes.find((timeframe) => timeframe === value);
 }
 
 function eventLabel(type: string): string {
@@ -80,8 +85,9 @@ export default function PaperStrategyBotControls({ snapshot, selected, entries }
       setFormError("Đang có một Paper Strategy Bot active. Disarm bot hiện tại trước.");
       return;
     }
+    const timeframe = paperBotTimeframe(snapshot.primaryTimeframe);
     const key = fourTabMarketSeriesKey(snapshot);
-    if (!key) {
+    if (!timeframe || !key) {
       setFormError("Không xác định được Binance market series cho snapshot hiện tại.");
       return;
     }
@@ -90,7 +96,7 @@ export default function PaperStrategyBotControls({ snapshot, selected, entries }
       const result = armPaperStrategyBot({
         name: `${selected.name} · Paper`,
         symbol: snapshot.symbol,
-        timeframe: snapshot.primaryTimeframe,
+        timeframe,
         direction,
         entryScript: selected,
         exitScript,
