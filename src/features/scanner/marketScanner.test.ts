@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BinanceFuturesContract, BinanceFuturesTicker } from "@/api/binanceFutures";
+import type { BinanceFuturesContract, BinanceFuturesKline, BinanceFuturesTicker } from "@/api/binanceFutures";
 import {
   DEFAULT_SCANNER_TIMEFRAMES,
   MARKET_SCANNER_MAX_JOBS,
   MarketScannerCache,
   rankScannerContracts,
   runMarketScan,
+  scannerIndicatorFactHistory,
   selectScannerReactionCandidate,
   type ScannerResult,
 } from "./marketScanner";
@@ -155,6 +156,30 @@ describe("market scanner engine", () => {
     const candidate = line("upper", "UPPER", 100.7, 75);
     expect(selectScannerReactionCandidate([candidate], 100, 10, "15M")).toBeNull();
     expect(selectScannerReactionCandidate([candidate], 100, 10, "4H")?.line.id).toBe("upper");
+  });
+
+  it("builds exact prior-candle indicator facts without including the current candle", () => {
+    const candles: BinanceFuturesKline[] = Array.from({ length: 6 }, (_, index) => ({
+      openTime: index * 100,
+      closeTime: index * 100 + 99,
+      open: 100 + index,
+      high: 101 + index,
+      low: 99 + index,
+      close: 100.5 + index,
+      volume: (index + 1) * 10,
+      isClosed: true,
+    }));
+    const history = scannerIndicatorFactHistory(candles, "1H", 3);
+
+    expect(history.map((frame) => frame.candleCutoff)).toEqual([
+      candles[2].closeTime,
+      candles[3].closeTime,
+      candles[4].closeTime,
+    ]);
+    expect(history.every((frame) => frame.timeframe === "1H")).toBe(true);
+    expect(history.map((frame) => frame.facts["scanner.volumeRatio"])).toEqual([2, 2, 2]);
+    expect(history.some((frame) => frame.candleCutoff === candles[5].closeTime)).toBe(false);
+    expect(scannerIndicatorFactHistory(candles, "1H", 0)).toEqual([]);
   });
 
   it("uses expiring positive and negative cache entries", async () => {
