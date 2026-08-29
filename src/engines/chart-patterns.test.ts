@@ -57,13 +57,31 @@ function symmetricalPivots(): StructurePivot[] {
   ];
 }
 
+function candlesInside(pivots: readonly StructurePivot[], count = 14): Candle[] {
+  const highs = pivots.filter((item) => item.kind === "HIGH").sort((left, right) => left.index - right.index);
+  const lows = pivots.filter((item) => item.kind === "LOW").sort((left, right) => left.index - right.index);
+  if (highs.length < 2 || lows.length < 2) return candles(count);
+  const line = (items: readonly StructurePivot[], index: number) => {
+    const first = items[0];
+    const last = items.at(-1)!;
+    const slope = (last.price - first.price) / (last.index - first.index);
+    return first.price + slope * (index - first.index);
+  };
+  return Array.from({ length: count }, (_, index) => {
+    const upper = line(highs, index);
+    const lower = line(lows, index);
+    return candle(index, upper > lower ? (upper + lower) / 2 : 100);
+  });
+}
+
 function detect(sourceCandles: readonly Candle[], sourcePivots: readonly StructurePivot[]) {
   return detectActionableChartPatterns(sourceCandles, sourcePivots, 0.01, 1, policy);
 }
 
 describe("chart pattern lifecycle", () => {
   it("detects an in-force symmetrical triangle from five-plus confirmed pivot touches", () => {
-    const result = detect(candles(14), symmetricalPivots());
+    const pivots = symmetricalPivots();
+    const result = detect(candlesInside(pivots), pivots);
 
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
@@ -79,7 +97,6 @@ describe("chart pattern lifecycle", () => {
   });
 
   it("classifies ascending/descending triangles and rising/falling wedges with the same converging geometry", () => {
-    const source = candles(14);
     const variants: Array<[string, StructurePivot[]]> = [
       ["ASCENDING_TRIANGLE", [
         pivot("h1", "HIGH", 2, 110), pivot("l1", "LOW", 3, 90), pivot("h2", "HIGH", 6, 110),
@@ -100,22 +117,27 @@ describe("chart pattern lifecycle", () => {
     ];
 
     for (const [expected, pivots] of variants) {
-      expect(detect(source, pivots)[0]?.type).toBe(expected);
+      expect(detect(candlesInside(pivots), pivots)[0]?.type).toBe(expected);
     }
   });
 
   it("requires at least five touches so a four-pivot sketch is not treated as actionable", () => {
-    expect(detect(candles(14), symmetricalPivots().slice(0, 4))).toEqual([]);
+    const pivots = symmetricalPivots().slice(0, 4);
+    expect(detect(candlesInside(pivots), pivots)).toEqual([]);
   });
 
   it("rejects geometry that price action stopped respecting before the pattern was fully confirmed", () => {
-    const source = candles(14, { 8: 120 });
-    expect(detect(source, symmetricalPivots())).toEqual([]);
+    const pivots = symmetricalPivots();
+    const source = candlesInside(pivots);
+    source[8] = candle(8, 120);
+    expect(detect(source, pivots)).toEqual([]);
   });
 
   it("transitions only after a full closed-candle breakout and keeps the recent breakout briefly", () => {
-    const source = candles(15, { 14: 108 });
-    const result = detect(source, symmetricalPivots());
+    const pivots = symmetricalPivots();
+    const source = candlesInside(pivots, 15);
+    source[14] = candle(14, 108);
+    const result = detect(source, pivots);
 
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
@@ -126,19 +148,21 @@ describe("chart pattern lifecycle", () => {
   });
 
   it("drops already played-out breakouts after the bounded lifecycle window", () => {
-    const source = candles(24, { 14: 108 });
-    expect(detect(source, symmetricalPivots())).toEqual([]);
+    const pivots = symmetricalPivots();
+    const source = candlesInside(pivots, 24);
+    source[14] = candle(14, 108);
+    expect(detect(source, pivots)).toEqual([]);
   });
 
-  it("drops patterns whose apex is too deep in the past or unrealistically far in the future", () => {
-    const stale = symmetricalPivots().map((item) => ({ ...item }));
-    expect(detect(candles(30), stale)).toEqual([]);
+  it("drops patterns whose apex is too deep in the past or whose convergence is too weak", () => {
+    const stale = symmetricalPivots();
+    expect(detect(candlesInside(stale, 30), stale)).toEqual([]);
 
     const almostParallel = [
       pivot("h1", "HIGH", 2, 110), pivot("l1", "LOW", 3, 90), pivot("h2", "HIGH", 6, 109.8),
       pivot("l2", "LOW", 7, 90.2), pivot("h3", "HIGH", 10, 109.6), pivot("l3", "LOW", 11, 90.4),
     ];
-    expect(detect(candles(14), almostParallel)).toEqual([]);
+    expect(detect(candlesInside(almostParallel), almostParallel)).toEqual([]);
   });
 
   it("keeps forming candles out of the engine snapshot", () => {
@@ -163,12 +187,13 @@ describe("chart pattern lifecycle", () => {
   });
 
   it("validates bounded policy inputs", () => {
+    const sourceCandles = candles(10);
     const source: AnalysisContext = {
       symbol: "BTCUSDT",
       timeframe: "1H",
       timeframeRole: "PRIMARY_THESIS",
-      candles: candles(10),
-      asOfCloseTime: candles(10).at(-1)!.closeTime,
+      candles: sourceCandles,
+      asOfCloseTime: sourceCandles.at(-1)!.closeTime,
       tickSize: 0.01,
     };
     expect(() => analyzeChartPatterns(source, { ...policy, pivotWindow: 0 })).toThrow("pivotWindow");
