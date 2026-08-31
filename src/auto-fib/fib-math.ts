@@ -27,14 +27,16 @@ export function calculateFibLevels({ startPrice, endPrice, orientation, ratios, 
     const rawPrice = orientation === "movement-direction"
       ? startPrice + ratio * (endPrice - startPrice)
       : endPrice + ratio * (startPrice - endPrice);
+    const zeroRole = orientation === "endpoint-zero" ? "end-anchor" : "start-anchor";
+    const oneRole = orientation === "endpoint-zero" ? "start-anchor" : "end-anchor";
     return {
       ratio,
       rawPrice,
       displayPrice: roundToTick(rawPrice, tickSize),
       role: ratio === 0
-        ? "start-anchor"
+        ? zeroRole
         : ratio === 1
-          ? "end-anchor"
+          ? oneRole
           : ratio < 0 || ratio > 1
             ? "extension"
             : "retracement",
