@@ -117,6 +117,11 @@ export interface SidekickEngineContext {
       confluenceScore?: number;
       qualified?: boolean;
       sourceFamilies?: readonly string[];
+      touchEpisodes?: number;
+      wickRejections?: number;
+      rejectionRate?: number;
+      lastTouchedAt?: number;
+      lastRejectedAt?: number;
     }[];
   };
   ichimokuEngine?: {
@@ -604,6 +609,11 @@ function normalizeEngine(value: unknown): SidekickEngineContext | undefined {
         const role = enumText(level?.role);
         if (ratio === undefined || price === undefined || price <= 0 || !role) return [];
         const confluenceScore = finite(level?.confluenceScore, 0);
+        const touchEpisodes = nonNegativeInteger(level?.touchEpisodes);
+        const wickRejections = nonNegativeInteger(level?.wickRejections);
+        const rejectionRate = finite(level?.rejectionRate, 0);
+        const lastTouchedAt = level?.lastTouchedAt === undefined ? undefined : nonNegativeInteger(level.lastTouchedAt);
+        const lastRejectedAt = level?.lastRejectedAt === undefined ? undefined : nonNegativeInteger(level.lastRejectedAt);
         const sourceFamilies = Array.isArray(level?.sourceFamilies)
           ? [...new Set(level.sourceFamilies.slice(0, 8).flatMap((source) => enumText(source) ? [enumText(source)!] : []))]
           : [];
@@ -614,6 +624,11 @@ function normalizeEngine(value: unknown): SidekickEngineContext | undefined {
           ...(confluenceScore !== undefined && confluenceScore <= 100 ? { confluenceScore } : {}),
           ...(typeof level?.qualified === "boolean" ? { qualified: level.qualified } : {}),
           ...(sourceFamilies.length ? { sourceFamilies } : {}),
+          ...(touchEpisodes !== undefined ? { touchEpisodes } : {}),
+          ...(wickRejections !== undefined ? { wickRejections } : {}),
+          ...(rejectionRate !== undefined && rejectionRate <= 1 ? { rejectionRate } : {}),
+          ...(lastTouchedAt !== undefined ? { lastTouchedAt } : {}),
+          ...(lastRejectedAt !== undefined ? { lastRejectedAt } : {}),
         }];
       }),
     } : {}),
