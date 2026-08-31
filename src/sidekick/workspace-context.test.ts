@@ -91,7 +91,7 @@ describe("Sidekick workspace context", () => {
         snapshots: [{ engineId: "PIVOT", snapshotId: "pivot:2026-08-14" }, { engineId: "AUTO_FIB", snapshotId: "fib:1" }],
         pivot: { p: 100, r1: 104, s1: 96, referenceMode: "PROVIDER_DAILY", nonCanonical: false },
         trendlines: [{ id: "line-1", side: "LOWER", price: 98, score: 76, touches: 3, distanceAtr: 0.4, tradeEligible: true }],
-        fibonacci: { direction: "BULLISH", orientation: "MOVEMENT_DIRECTION", start: { price: 90, time: 1 }, end: { price: 110, time: 2 }, levels: [{ ratio: 0.618, price: 97.64, role: "RETRACEMENT", confluenceScore: 1.5, qualified: true, sourceFamilies: ["PIVOT", "TRENDLINE"] }] },
+        fibonacci: { direction: "BULLISH", orientation: "ENDPOINT_ZERO", start: { price: 90, time: 1 }, end: { price: 110, time: 2 }, levels: [{ ratio: 0.618, price: 97.64, role: "RETRACEMENT", confluenceScore: 1.5, qualified: true, sourceFamilies: ["PIVOT", "TRENDLINE"], touchEpisodes: 3, wickRejections: 2, rejectionRate: 2 / 3, lastTouchedAt: 800_000, lastRejectedAt: 700_000 }] },
         ichimokuEngine: { bias: "BULLISH", regime: "WEAK_BULL", confidenceScore: 0.72, reactions: [{ component: "KIJUN", event: "BOUNCE", direction: "BULLISH", price: 100, strength: 0.8, confirmed: true }], targets: [{ rank: "X", direction: "BULLISH", low: 106, high: 107, attractionScore: 0.7 }], invalidations: [{ type: "STRUCTURAL", direction: "BULLISH", price: 95 }] },
         volume: { state: "AVAILABLE", partial: false, poc: { low: 99, high: 99 }, liquidityZones: [{ low: 96, high: 97 }], sweepCount: 2, breakoutQuality: "HIGH" },
       },
@@ -100,7 +100,7 @@ describe("Sidekick workspace context", () => {
     expect(context?.engine).toMatchObject({
       pivot: { p: 100, r1: 104, s1: 96 },
       trendlines: [{ id: "line-1", price: 98, tradeEligible: true }],
-      fibonacci: { levels: [{ ratio: 0.618, qualified: true, sourceFamilies: ["PIVOT", "TRENDLINE"] }] },
+      fibonacci: { levels: [{ ratio: 0.618, qualified: true, sourceFamilies: ["PIVOT", "TRENDLINE"], touchEpisodes: 3, wickRejections: 2, rejectionRate: 2 / 3, lastTouchedAt: 800_000, lastRejectedAt: 700_000 }] },
       ichimokuEngine: { reactions: [{ component: "KIJUN", event: "BOUNCE" }] },
       volume: { poc: { low: 99, high: 99 }, sweepCount: 2 },
     });
