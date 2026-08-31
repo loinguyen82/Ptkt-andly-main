@@ -121,6 +121,19 @@ function chartZone(value: { low: number; high: number } | { zone: { low: number;
   return "zone" in value ? value.zone : value;
 }
 
+function annotationTone(id: string): string {
+  if (id === "invalidation" || id === "alternative-invalidation") return "border-[#6b303b] bg-[#321d23]/95 text-[#f6a0ad]";
+  if (id === "target-x" || id === "alternative-target") return "border-[#285548] bg-[#11261f]/95 text-[#8ee8bd]";
+  if (id === "target-y") return "border-[#2f4f73] bg-[#162538]/95 text-[#9fc9ff]";
+  if (id === "target-z") return "border-[#55416f] bg-[#251d31]/95 text-[#d2b8f5]";
+  if (id === "poc" || id === "liquidity") return "border-[#28505c] bg-[#13252b]/95 text-[#8bd6ea]";
+  return "border-[#66571f] bg-[#332b13]/95 text-[#f8df76]";
+}
+
+function decisionLineWidth(id: string): 1 | 2 {
+  return id === "checkpoint" || id === "target-x" || id === "invalidation" ? 2 : 1;
+}
+
 export default function CandlestickChart({
   candles,
   runningCandle,
@@ -441,7 +454,10 @@ export default function CandlestickChart({
     if (analysisSnapshot) buildPresentationDiagnostics(analysisSnapshot, selectedAnnotations.length, operations);
     runtime.overlayRenderState.reset();
     for (const operation of operations) if (operation.operation.type === "EMPHASIZE_EXISTING") { runtime.overlayRenderState.applyEmphasis(operation.operation.objectId); runtime.rendererBridge.emphasize(operation.operation.objectId); }
-    if (presentationSettings?.mode === "MINIMAL" && presentationSettings.dimUnrelatedAutomaticObjects) {
+
+    const decisionFocus = presentationSettings?.mode !== "TEXT_ONLY" && operations.length > 0 && (analysisTab === "price" || analysisTab === "scenario");
+    const explicitMinimal = presentationSettings?.mode === "MINIMAL" && presentationSettings.dimUnrelatedAutomaticObjects;
+    if (decisionFocus || explicitMinimal) {
       runtime.overlayRenderState.applyMinimal(
         registry.list(),
         new Set(operations.map((operation) => operation.operation.objectId)),
@@ -456,8 +472,8 @@ export default function CandlestickChart({
       if (!rawLevel) return [];
       const zone = "zone" in rawLevel ? rawLevel.zone : rawLevel;
       if (!zone || !Number.isFinite(zone.low) || !Number.isFinite(zone.high)) return [];
-      const color = entry.id === "invalidation" ? "#ef4444" : entry.id === "target-x" ? "#22c55e" : entry.id === "target-y" ? "#60a5fa" : entry.id === "target-z" ? "#a78bfa" : entry.id === "poc" ? "#e2e8f0" : entry.id === "liquidity" ? "#38bdf8" : "#fbbf24";
-      return [runtime.candleSeries.createPriceLine({ price: (zone.low + zone.high) / 2, color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: entry.label ?? "Mức giá" })];
+      const color = entry.id === "invalidation" || entry.id === "alternative-invalidation" ? "#ef4444" : entry.id === "target-x" || entry.id === "alternative-target" ? "#22c55e" : entry.id === "target-y" ? "#60a5fa" : entry.id === "target-z" ? "#a78bfa" : entry.id === "poc" ? "#e2e8f0" : entry.id === "liquidity" ? "#38bdf8" : "#fbbf24";
+      return [runtime.candleSeries.createPriceLine({ price: (zone.low + zone.high) / 2, color, lineWidth: decisionLineWidth(entry.id), lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: entry.label ?? "Mức giá" })];
     });
     for (const priceLine of runtime.sidekickPriceLines) runtime.candleSeries.removePriceLine(priceLine);
     for (const series of runtime.sidekickGuideSeries) runtime.chart.removeSeries(series);
@@ -506,16 +522,17 @@ export default function CandlestickChart({
       const score = line.score?.totalScore ?? 0;
       return { id: line.id, side: line.geometry.side, price: line.geometry.scaleMode === "LINEAR" ? line.geometry.slope * trendlineCursor.currentIndex + line.geometry.intercept : Math.exp(line.geometry.slope * trendlineCursor.currentIndex + line.geometry.intercept), score, supplemental: line.supplemental, confluenceCount: 0, confluenceSources: [] };
     }));
-    runtime.trendlinePulse = window.setInterval(() => {
-      if (!effectiveTrendlineSettings.pulseEnabled) return;
-      const phase = (performance.now() % 1_600) / 1_600;
-      const glow = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
-      for (const state of runtime.trendlineStates) {
-        const renderState = state.objectId ? runtime.overlayRenderState.get(state.objectId) : "DEFAULT";
-        if (!state.nearTouch || renderState !== "DEFAULT") continue;
-        state.series.applyOptions({ color: glow > 0.55 ? "#fff7ed" : state.supplemental ? "#fbbf24" : state.color, lineWidth: state.baseLineWidth });
-      }
-    }, 80);
+    if (effectiveTrendlineSettings.pulseEnabled && runtime.trendlineStates.some((state) => state.nearTouch)) {
+      runtime.trendlinePulse = window.setInterval(() => {
+        const phase = (performance.now() % 1_600) / 1_600;
+        const glow = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
+        for (const state of runtime.trendlineStates) {
+          const renderState = state.objectId ? runtime.overlayRenderState.get(state.objectId) : "DEFAULT";
+          if (!state.nearTouch || renderState !== "DEFAULT") continue;
+          state.series.applyOptions({ color: glow > 0.55 ? "#fff7ed" : state.supplemental ? "#fbbf24" : state.color, lineWidth: state.baseLineWidth });
+        }
+      }, 120);
+    }
   }, [baseCandles, chartData, pair.apiSymbol, pair.symbol, timeframe, pivotRecords, pivotSettings, getDailyPeriodId, autoFibSnapshot, autoFibVisibleRatios, ichimokuSnapshot, trendlineOutput, trendlineCursor, analysisSnapshot, analysisTab, presentationSettings, annotationSelection.pinned, semanticZoom, sidekickOperations, trendlineSettings]);
 
   if (baseCandles.length === 0) {
@@ -531,11 +548,11 @@ export default function CandlestickChart({
   return (
     <div className="relative h-[clamp(20rem,42svh,32.5rem)] w-full sm:h-[520px] lg:h-[620px]" role="region" aria-label={`Biểu đồ nến ${pair.symbol}`}>
       <div ref={hostRef} className="h-full w-full" onClick={() => { const runtime = runtimeRef.current; if (runtime) setAnnotationSelection({ id: runtime.overlayInteraction.clearSelection().selectedId, pinned: runtime.overlayInteraction.snapshot().pinnedIds }); }} />
-      {visibleAnnotations.length > 0 && <div className="pointer-events-none absolute inset-0 z-10">{visibleAnnotations.map((annotation) => <button style={annotation.labelPlacement ? { top: annotation.labelPlacement.top, [annotation.labelPlacement.side]: 12 } : undefined} key={annotation.id} type="button" onPointerDown={(event) => { const target = event.currentTarget; const timer = window.setTimeout(() => { const runtime = runtimeRef.current; if (runtime) { const next = runtime.overlayInteraction.togglePin(annotation.id); setAnnotationSelection({ id: next.selectedId ?? annotation.id, pinned: next.pinnedIds }); } longPressTimers.current.delete(annotation.id); }, 450); longPressTimers.current.set(annotation.id, timer); target.setPointerCapture?.(event.pointerId); }} onPointerUp={() => { const timer = longPressTimers.current.get(annotation.id); if (timer !== undefined) window.clearTimeout(timer); longPressTimers.current.delete(annotation.id); }} onPointerCancel={() => { const timer = longPressTimers.current.get(annotation.id); if (timer !== undefined) window.clearTimeout(timer); longPressTimers.current.delete(annotation.id); }} onPointerLeave={() => { const timer = longPressTimers.current.get(annotation.id); if (timer !== undefined) window.clearTimeout(timer); longPressTimers.current.delete(annotation.id); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); const runtime = runtimeRef.current; if (runtime) { const next = runtime.overlayInteraction.select(annotation.id); setAnnotationSelection({ id: next.selectedId, pinned: next.pinnedIds }); } } }} onClick={(event) => { event.stopPropagation(); const runtime = runtimeRef.current; if (!runtime) return; const current = runtime.overlayInteraction.snapshot(); const next = current.selectedId === annotation.id ? runtime.overlayInteraction.togglePin(annotation.id) : runtime.overlayInteraction.select(annotation.id); setAnnotationSelection({ id: next.selectedId, pinned: next.pinnedIds }); }} className={`pointer-events-auto absolute rounded border px-2 py-1 text-[10px] ${annotationSelection.id === annotation.id ? "border-amber-300 bg-amber-300/20 text-amber-100" : annotationSelection.pinned.has(annotation.id) ? "border-sky-300 text-sky-100" : "border-slate-600 bg-slate-950/80 text-slate-200"}`}>{annotation.label}{annotationSelection.pinned.has(annotation.id) ? " 📌" : ""}</button>)}</div>}
-      {annotationSelection.id && <div className="pointer-events-none absolute right-3 top-20 z-10 max-w-[55%] rounded border border-slate-700 bg-slate-950/90 px-2 py-1 text-[10px] text-slate-200">{visibleAnnotations.find((annotation) => annotation.id === annotationSelection.id)?.label ?? annotationSelection.id} · {visibleAnnotations.find((annotation) => annotation.id === annotationSelection.id)?.operation.type === "EMPHASIZE_EXISTING" ? "đang làm nổi đường gốc" : "mốc tham khảo tạm"} · chạm lại để giữ</div>}
-      <div aria-label="Giá mark cập nhật theo thời gian thực" className="pointer-events-none absolute left-3 top-3 z-10 border border-[#2b3139] bg-[#181a20]/90 px-2 py-1 font-mono text-[10px] text-[#b7bdc6]">{pair.symbol} · Mark live {pair.currentPrice.toLocaleString("en-US", { maximumFractionDigits: 8 })}</div>
-      <div className="pointer-events-auto absolute bottom-3 left-3 right-3 z-10 rounded-[3px] border border-[#2b3139] bg-[#181a20]/95 text-xs shadow-lg">
-        <button type="button" onClick={() => setShowTrendlineDetails((open) => !open)} className="flex w-full items-center justify-between px-3 py-2 font-medium text-[#eaecef]"><span>Đường hỗ trợ và kháng cự <span className="ml-1 text-[9px] font-normal text-[#848e9c]">{trendlineOutput?.engineVersion === "V1_FALLBACK" ? "V1 fallback" : trendlineOutput?.engineVersion === "V2" ? "V2" : "đang chờ"}</span></span><span className="text-[10px] text-[#fcd535]">{showTrendlineDetails ? "Ẩn" : "Xem"}</span></button>
+      {visibleAnnotations.length > 0 && <div className="pointer-events-none absolute inset-0 z-10">{visibleAnnotations.map((annotation) => <button style={annotation.labelPlacement ? { top: annotation.labelPlacement.top, [annotation.labelPlacement.side]: 12 } : undefined} key={annotation.id} type="button" onPointerDown={(event) => { const target = event.currentTarget; const timer = window.setTimeout(() => { const runtime = runtimeRef.current; if (runtime) { const next = runtime.overlayInteraction.togglePin(annotation.id); setAnnotationSelection({ id: next.selectedId ?? annotation.id, pinned: next.pinnedIds }); } longPressTimers.current.delete(annotation.id); }, 450); longPressTimers.current.set(annotation.id, timer); target.setPointerCapture?.(event.pointerId); }} onPointerUp={() => { const timer = longPressTimers.current.get(annotation.id); if (timer !== undefined) window.clearTimeout(timer); longPressTimers.current.delete(annotation.id); }} onPointerCancel={() => { const timer = longPressTimers.current.get(annotation.id); if (timer !== undefined) window.clearTimeout(timer); longPressTimers.current.delete(annotation.id); }} onPointerLeave={() => { const timer = longPressTimers.current.get(annotation.id); if (timer !== undefined) window.clearTimeout(timer); longPressTimers.current.delete(annotation.id); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); const runtime = runtimeRef.current; if (runtime) { const next = runtime.overlayInteraction.select(annotation.id); setAnnotationSelection({ id: next.selectedId, pinned: next.pinnedIds }); } } }} onClick={(event) => { event.stopPropagation(); const runtime = runtimeRef.current; if (!runtime) return; const current = runtime.overlayInteraction.snapshot(); const next = current.selectedId === annotation.id ? runtime.overlayInteraction.togglePin(annotation.id) : runtime.overlayInteraction.select(annotation.id); setAnnotationSelection({ id: next.selectedId, pinned: next.pinnedIds }); }} className={`pointer-events-auto absolute rounded-[4px] border px-2 py-1 text-[10px] shadow-sm ${annotationSelection.id === annotation.id ? "border-[#fcd535] bg-[#3d3215] text-[#fff3b0]" : annotationSelection.pinned.has(annotation.id) ? "border-[#60a5fa] bg-[#162538] text-[#c7ddff]" : annotationTone(annotation.id)}`}>{annotation.label}{annotationSelection.pinned.has(annotation.id) ? " 📌" : ""}</button>)}</div>}
+      {annotationSelection.id && <div className="pointer-events-none absolute right-3 top-20 z-10 max-w-[55%] rounded border border-[#2b3139] bg-[#111318]/95 px-2 py-1 text-[10px] text-[#b7bdc6]">{visibleAnnotations.find((annotation) => annotation.id === annotationSelection.id)?.label ?? annotationSelection.id} · {visibleAnnotations.find((annotation) => annotation.id === annotationSelection.id)?.operation.type === "EMPHASIZE_EXISTING" ? "đang làm nổi đường gốc" : "mốc tham khảo tạm"} · chạm lại để giữ</div>}
+      <div aria-label="Giá mark cập nhật theo thời gian thực" className="pointer-events-none absolute left-3 top-3 z-10 rounded-[3px] border border-[#2b3139] bg-[#181a20]/90 px-2 py-1 font-mono text-[10px] text-[#b7bdc6]">{pair.symbol} · Mark live {pair.currentPrice.toLocaleString("en-US", { maximumFractionDigits: 8 })}</div>
+      <div className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[min(22rem,calc(100%-1.5rem))] rounded-[5px] border border-[#2b3139] bg-[#181a20]/95 text-xs shadow-lg">
+        <button type="button" onClick={() => setShowTrendlineDetails((open) => !open)} className="flex w-full items-center justify-between gap-3 px-3 py-2 font-medium text-[#eaecef]"><span className="truncate">Đường hỗ trợ và kháng cự <span className="ml-1 text-[9px] font-normal text-[#848e9c]">{trendlineOutput?.engineVersion === "V1_FALLBACK" ? "V1 fallback" : trendlineOutput?.engineVersion === "V2" ? "V2" : "đang chờ"}</span></span><span className="shrink-0 text-[10px] text-[#fcd535]">{showTrendlineDetails ? "Ẩn" : "Xem"}</span></button>
         {showTrendlineDetails && <div className="grid max-h-36 gap-1 overflow-y-auto border-t border-white/10 p-2 sm:grid-cols-2">{trendlineDetails.map((line, index) => <div key={line.id} className="rounded bg-white/[0.04] px-2 py-1.5"><div className="flex items-center justify-between"><span className={line.supplemental ? "text-orange-400" : "text-white"}>{index + 1}. {line.side === "LOWER" ? "Hỗ trợ" : "Kháng cự"}{line.supplemental ? " · Đường phụ" : ""}</span><strong className="text-amber-300">{qualitativeStrength(line.score)}</strong></div><div className="mt-0.5 text-[10px] leading-4 text-slate-400">Hiện ở <span className="font-mono text-white">{line.price.toLocaleString("en-US", { maximumFractionDigits: chartPriceDigits(line.price) })}</span> · đã có phản ứng giá tại đây · nguồn hỗ trợ: {line.confluenceCount ? line.confluenceSources.map(plainTradingText).join(", ") : "chưa có thêm"}</div></div>)}</div>}
       </div>
     </div>
