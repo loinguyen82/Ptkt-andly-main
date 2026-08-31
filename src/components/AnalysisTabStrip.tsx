@@ -7,10 +7,10 @@ interface Props {
 }
 
 const tabs: ReadonlyArray<{ id: CompactAnalysisTabId; label: string; shortLabel: string }> = [
-  { id: "trend", label: "Xu hướng", shortLabel: "Trend" },
-  { id: "price", label: "Mức giá", shortLabel: "Price" },
-  { id: "flow", label: "Dòng tiền", shortLabel: "Flow" },
-  { id: "scenario", label: "Kịch bản", shortLabel: "Plan" },
+  { id: "trend", label: "Xu hướng", shortLabel: "Hướng" },
+  { id: "price", label: "Mức giá", shortLabel: "Mốc" },
+  { id: "flow", label: "Dòng tiền", shortLabel: "Lực" },
+  { id: "scenario", label: "Kịch bản", shortLabel: "Lệnh" },
 ];
 
 export default function AnalysisTabStrip({ activeTab, onTabChange }: Props): ReactNode {
