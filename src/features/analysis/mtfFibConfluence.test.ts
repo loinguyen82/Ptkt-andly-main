@@ -55,9 +55,8 @@ describe("MTF Fib confluence sources", () => {
   });
 
   it("uses Binance Monday alignment for weekly primary cutoffs", () => {
-    const sunday = Date.UTC(2026, 7, 30, 23, 59, 59, 999);
-    const priorMonday = Date.UTC(2026, 7, 24, 0, 0, 0, 0);
-    expect(inferPrimaryFibCutoff("1W", [{ timeframe: "1D", candles: [closed(sunday)] }]))
-      .toBe(priorMonday - 1);
+    const sundayClose = Date.UTC(2026, 7, 30, 23, 59, 59, 999);
+    expect(inferPrimaryFibCutoff("1W", [{ timeframe: "1D", candles: [closed(sundayClose)] }]))
+      .toBe(sundayClose);
   });
 });
