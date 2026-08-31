@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { BinanceFuturesKline } from "@/api/binanceFutures";
 import type { AutoFibSnapshot } from "@/auto-fib";
-import { otherTimeframeFibSnapshotSources } from "./mtfFibConfluence";
+import { inferPrimaryFibCutoff, otherTimeframeFibSnapshotSources } from "./mtfFibConfluence";
 
 const snapshot = (timeframe: string): AutoFibSnapshot => ({
   snapshotId: `fib:${timeframe}`,
@@ -22,6 +23,17 @@ const snapshot = (timeframe: string): AutoFibSnapshot => ({
   completionPolicyId: "test",
 });
 
+const closed = (closeTime: number): BinanceFuturesKline => ({
+  openTime: closeTime - 59_999,
+  closeTime,
+  open: 100,
+  high: 101,
+  low: 99,
+  close: 100,
+  volume: 1,
+  isClosed: true,
+});
+
 describe("MTF Fib confluence sources", () => {
   it("does not allow the primary Fib snapshot to reinforce itself", () => {
     expect(otherTimeframeFibSnapshotSources(snapshot("4H"), "4H")).toEqual([]);
@@ -32,5 +44,19 @@ describe("MTF Fib confluence sources", () => {
       { source: "other-timeframe-fib", timeframe: "1D", price: 100, strength: 1, referenceId: "fib:1D:0.5" },
       { source: "other-timeframe-fib", timeframe: "1D", price: 97.64, strength: 1, referenceId: "fib:1D:0.618" },
     ]);
+  });
+
+  it("freezes lower-timeframe evidence to the last completed primary candle", () => {
+    const hour = 60 * 60 * 1_000;
+    const dayStart = Date.UTC(2026, 7, 31, 0, 0, 0, 0);
+    const lowerLatest = dayStart + 9 * hour - 1;
+    expect(inferPrimaryFibCutoff("4H", [{ timeframe: "1H", candles: [closed(lowerLatest)] }]))
+      .toBe(dayStart + 8 * hour - 1);
+  });
+
+  it("uses Binance Monday alignment for weekly primary cutoffs", () => {
+    const sundayClose = Date.UTC(2026, 7, 30, 23, 59, 59, 999);
+    expect(inferPrimaryFibCutoff("1W", [{ timeframe: "1D", candles: [closed(sundayClose)] }]))
+      .toBe(sundayClose);
   });
 });
