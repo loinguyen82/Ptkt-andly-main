@@ -19,20 +19,27 @@ describe("registered source reuse", () => {
 });
 
 describe("plain chart annotations", () => {
-  it("labels the price route without X/Y/Z or checkpoint codes", () => {
-    const annotations = selectTabAnnotations("price", {
-      ...snapshot,
-      priceMap: {
-        checkpoint: { ...level, id: "wait" },
-        targetX: { ...level, id: "near" },
-        targetY: { ...level, id: "next" },
-        targetZ: { ...level, id: "far" },
-        invalidation: { ...level, id: "stop" },
-      },
-    }, { registry: new ChartObjectRegistry(), mobile: false });
+  const priceSnapshot: FourTabAnalysisSnapshot = {
+    ...snapshot,
+    priceMap: {
+      checkpoint: { ...level, id: "wait" },
+      targetX: { ...level, id: "near" },
+      targetY: { ...level, id: "next" },
+      targetZ: { ...level, id: "far" },
+      invalidation: { ...level, id: "stop" },
+    },
+  };
 
+  it("keeps the normal price route focused and free of engine codes", () => {
+    const annotations = selectTabAnnotations("price", priceSnapshot, { registry: new ChartObjectRegistry(), mobile: false, zoom: "NORMAL" });
     const labels = annotations.map((annotation) => annotation.label);
-    expect(labels).toEqual(expect.arrayContaining(["Vùng chờ", "Mục tiêu gần", "Mục tiêu tiếp", "Mục tiêu xa", "Bỏ kịch bản"]));
+    expect(labels).toEqual(expect.arrayContaining(["Vùng chờ", "Mục tiêu gần", "Bỏ kịch bản"]));
+    expect(labels).not.toEqual(expect.arrayContaining(["Mục tiêu tiếp", "Mục tiêu xa"]));
     expect(labels.join(" ")).not.toMatch(/\b(?:CK|X|Y|Z|POC|LQ)\b|Vô hiệu/);
+  });
+
+  it("reveals farther targets only at near semantic zoom", () => {
+    const labels = selectTabAnnotations("price", priceSnapshot, { registry: new ChartObjectRegistry(), mobile: false, zoom: "NEAR" }).map((annotation) => annotation.label);
+    expect(labels).toEqual(expect.arrayContaining(["Vùng chờ", "Mục tiêu gần", "Mục tiêu tiếp", "Mục tiêu xa", "Bỏ kịch bản"]));
   });
 });
