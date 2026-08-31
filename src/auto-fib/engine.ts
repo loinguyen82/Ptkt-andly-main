@@ -4,6 +4,7 @@ import { detectStructuralPoints } from "./distance-separated";
 import { calculateFibLevels } from "./fib-math";
 import { buildMoveIntervals } from "./interval-builder";
 import { normalizeMoveInterval } from "./normalizer";
+import { measureFibWickReactions } from "./reaction";
 import type {
   AutoFibEngine,
   AutoFibSnapshot,
@@ -176,7 +177,7 @@ export const autoFibEngine: AutoFibEngine = {
     };
 
     if (!selectedMove) {
-      return { snapshot: null, debug: { ...debugBase, anchorChanged: previousCompatible !== null } };
+      return { snapshot: null, reactions: [], debug: { ...debugBase, anchorChanged: previousCompatible !== null } };
     }
 
     const levels = calculateFibLevels({
@@ -226,9 +227,11 @@ export const autoFibEngine: AutoFibEngine = {
     const candidate: AutoFibSnapshot = { ...anchorProbe, snapshotId, anchorVersion };
     const unchanged = previousCompatible !== null
       && snapshotContentMatches(candidate, previousCompatible, request.instrument.tickSize);
+    const snapshot = unchanged ? previousCompatible : candidate;
 
     return {
-      snapshot: unchanged ? previousCompatible : candidate,
+      snapshot,
+      reactions: measureFibWickReactions(snapshot, candles, request.instrument.tickSize),
       debug: { ...debugBase, anchorChanged: !anchorUnchanged },
     };
   },
