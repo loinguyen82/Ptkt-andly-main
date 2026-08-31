@@ -86,17 +86,17 @@ export function MarketTab({
           <h2 id="market-tools-title" className="text-sm font-semibold text-[#eaecef]">Tình trạng nhanh</h2>
           <p className="mt-1 text-[10px] text-[#5e6673]">{pair.symbol} · nhìn trạng thái chính trước, số liệu phụ ở dưới</p>
         </div>
-        <span className="shrink-0 rounded-[4px] border border-[#2b3139] bg-[#111318] px-2 py-1 text-[9px] text-[#848e9c]">Live market</span>
+        <span className="shrink-0 rounded-[4px] border border-[#2b3139] bg-[#111318] px-2 py-1 text-[9px] text-[#848e9c]">Đang cập nhật</span>
       </div>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-3">
         <article className="rounded-[7px] border border-[#2b3139] bg-[#111318] p-3.5">
-          <p className="text-[9px] uppercase tracking-wide text-[#5e6673]">Sức mua / bán</p>
+          <p className="text-[9px] uppercase tracking-wide text-[#5e6673]">Sức mua/bán</p>
           <div className="mt-1.5 flex items-end justify-between gap-3">
             <strong className="font-mono text-xl font-semibold tabular-nums text-[#fcd535]">{rsi === null ? "—" : rsi.toFixed(1)}</strong>
             <span className="text-[10px] text-[#b7bdc6]">{classifyRsi(rsi)}</span>
           </div>
-          {rsi !== null ? <MarkerTrack value={rsi} label="RSI" /> : <div className="mt-3 h-1.5 rounded-full bg-[#2b3139]" />}
+          {rsi !== null ? <MarkerTrack value={rsi} label="Sức mua/bán" /> : <div className="mt-3 h-1.5 rounded-full bg-[#2b3139]" />}
         </article>
 
         <article className="rounded-[7px] border border-[#2b3139] bg-[#111318] p-3.5">
@@ -104,7 +104,7 @@ export function MarketTab({
           <strong className={`mt-1.5 block text-xl font-semibold ${macd === null ? "text-[#848e9c]" : macd >= 0 ? "text-[#0ecb81]" : "text-[#f6465d]"}`}>
             {macd === null ? "Chưa rõ" : macd >= 0 ? "Đang tăng" : "Đang giảm"}
           </strong>
-          <p className="mt-2 text-[10px] leading-4 text-[#848e9c]">MACD hiện {macd === null ? "chưa đủ dữ liệu" : macd >= 0 ? "ở phía dương" : "ở phía âm"}.</p>
+          <p className="mt-2 text-[10px] leading-4 text-[#848e9c]">Động lượng hiện {macd === null ? "chưa đủ dữ liệu" : macd >= 0 ? "nghiêng tăng" : "nghiêng giảm"}.</p>
         </article>
 
         <article className="rounded-[7px] border border-[#2b3139] bg-[#111318] p-3.5">
@@ -116,14 +116,14 @@ export function MarketTab({
       </div>
 
       <dl className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <CompactStat label="Funding" value={premium ? `${(premium.lastFundingRate * 100).toFixed(4)}%` : "—"} detail="Phí giữ vị thế" />
+        <CompactStat label="Phí giữ lệnh" value={premium ? `${(premium.lastFundingRate * 100).toFixed(4)}%` : "—"} detail="Tỷ lệ hiện tại" />
         <div className="min-w-0 rounded-[6px] border border-[#2b3139] bg-[#111318] px-3 py-2.5">
           <dt className="text-[9px] text-[#5e6673]">Tài khoản nghiêng mua</dt>
           <dd className="mt-1 font-mono text-xs font-semibold tabular-nums text-[#eaecef]">{longPercent === undefined ? "—" : `${longPercent.toFixed(1)}%`}</dd>
           {longPercent !== undefined && <RatioTrack value={longPercent} tone={longPercent >= 55 ? "positive" : longPercent <= 45 ? "negative" : "neutral"} />}
         </div>
-        <CompactStat label="Open interest" value={openInterest ? openInterest.openInterest.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"} detail="Vị thế đang mở" />
-        <CompactStat label="Giao dịch 24h" value={ticker ? ticker.quoteVolume.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"} detail="Quote volume" />
+        <CompactStat label="Vị thế mở" value={openInterest ? openInterest.openInterest.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"} detail="Quy mô đang mở" />
+        <CompactStat label="Khối lượng 24h" value={ticker ? ticker.quoteVolume.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"} detail="Giá trị giao dịch" />
       </dl>
 
       <div className="mt-4 space-y-2">{children}</div>
@@ -189,7 +189,7 @@ export function ScannerTab({ results, progress, running, error, notice, onScan, 
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="scanner-title" className="text-sm font-semibold text-[#eaecef]">Bộ quét thị trường</h2>
-          <p className="mt-1 text-[10px] text-[#5e6673]">{running ? `Đang quét ${progress}%${results.length ? ` · giữ ${results.length} kết quả cũ` : ""}` : results.length ? "Ưu tiên vùng có phản ứng rõ và gần giá" : "Tìm vùng phản ứng đáng chú ý trên thị trường"}</p>
+          <p className="mt-1 text-[10px] text-[#5e6673]">{running ? `Đang quét ${progress}%${results.length ? ` · giữ ${results.length} kết quả trước` : ""}` : results.length ? "Ưu tiên vùng có phản ứng rõ và gần giá" : "Tìm vùng phản ứng đáng chú ý trên thị trường"}</p>
         </div>
         <button type="button" onClick={running ? onCancel : onScan} className={`ui-pressable min-h-9 shrink-0 rounded-[5px] bg-[#fcd535] px-3 text-xs font-semibold text-[#181a20] ${running ? "ui-shimmer" : ""}`}>
           {running ? "Dừng" : results.length ? "Quét lại" : "Bắt đầu quét"}
@@ -228,6 +228,7 @@ export function ScannerTab({ results, progress, running, error, notice, onScan, 
           const reactionRate = result.touches > 0
             ? clampPercent(result.confirmedReactions / result.touches * 100)
             : undefined;
+          const strengthLabel = qualitativeStrength(result.score);
           return (
             <article
               key={`${result.symbol}-${result.timeframe}`}
@@ -250,19 +251,9 @@ export function ScannerTab({ results, progress, running, error, notice, onScan, 
                   </span>
                 </span>
 
-                <span className="mt-3 grid grid-cols-3 gap-2">
-                  <span className="rounded-[5px] bg-[#181a20] px-2 py-2">
-                    <span className="block text-[8px] text-[#5e6673]">Cách giá</span>
-                    <strong className="mt-0.5 block font-mono text-[10px] tabular-nums text-[#eaecef]">{result.distancePercent.toFixed(2)}%</strong>
-                  </span>
-                  <span className="rounded-[5px] bg-[#181a20] px-2 py-2">
-                    <span className="block text-[8px] text-[#5e6673]">Phản ứng</span>
-                    <strong className="mt-0.5 block font-mono text-[10px] tabular-nums text-[#eaecef]">{result.confirmedReactions}/{result.touches}</strong>
-                  </span>
-                  <span className="rounded-[5px] bg-[#181a20] px-2 py-2">
-                    <span className="block text-[8px] text-[#5e6673]">Độ mạnh</span>
-                    <strong className="mt-0.5 block truncate text-[10px] text-[#eaecef]">{qualitativeStrength(result.score)}</strong>
-                  </span>
+                <span className="mt-3 block rounded-[5px] bg-[#181a20] px-2.5 py-2 text-[10px] leading-4 text-[#b7bdc6]">
+                  <span className="font-mono tabular-nums text-[#eaecef]">Cách giá {result.distancePercent.toFixed(2)}%</span>
+                  <span className="mt-0.5 block">{result.confirmedReactions} phản ứng · {result.touches} chạm · {strengthLabel}</span>
                 </span>
 
                 <span className="mt-3 block">
@@ -274,7 +265,7 @@ export function ScannerTab({ results, progress, running, error, notice, onScan, 
               </button>
 
               {strategyEvaluation && (
-                <details className="group border-t border-[#2b3139] bg-[#0f1115]">
+                <details className="group border-t border-[#2b3139] bg-[#0f1115]" aria-label={`Strategy provenance ${strategyEvaluation.scriptId}`}>
                   <summary className="ui-pressable flex min-h-9 cursor-pointer list-none items-center justify-between px-3 text-[9px] text-[#848e9c] hover:text-[#b7bdc6]">
                     Chi tiết strategy
                     <span aria-hidden="true" className="transition-transform group-open:rotate-45">+</span>
