@@ -57,7 +57,7 @@ function evaluateMtfFibSnapshot(
     structuralProfile: defaultStructuralProfile("standard", series.timeframe),
     input: "wick",
     inputDetectionMode: "source-native",
-    orientation: "movement-direction",
+    orientation: "endpoint-zero",
     completionPolicy: nextOppositeStructuralPoint,
     currentBarPolicy: "closed-bars-only",
     ratios: DEFAULT_FIB_RATIOS,
