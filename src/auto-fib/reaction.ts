@@ -1,21 +1,4 @@
-import type { AutoFibSnapshot, Candle } from "./types";
-
-export interface FibWickReactionOptions {
-  /** How close price may come to a Fib level and still count as a touch. */
-  readonly touchToleranceTicks?: number;
-  /** Minimum rejection wick as a fraction of the candle's full range. */
-  readonly minimumWickFraction?: number;
-}
-
-export interface FibWickReactionStat {
-  readonly ratio: number;
-  readonly price: number;
-  readonly touchEpisodes: number;
-  readonly wickRejections: number;
-  readonly rejectionRate: number;
-  readonly lastTouchedAt?: number;
-  readonly lastRejectedAt?: number;
-}
+import type { AutoFibSnapshot, Candle, FibWickReactionOptions, FibWickReactionStat } from "./types";
 
 function validCandle(candle: Candle): boolean {
   return candle.isClosed === true
