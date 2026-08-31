@@ -265,12 +265,16 @@ export function ScannerTab({ results, progress, running, error, notice, onScan, 
               </button>
 
               {strategyEvaluation && (
-                <details className="group border-t border-[#2b3139] bg-[#0f1115]" aria-label={`Strategy provenance ${strategyEvaluation.scriptId}`}>
+                <details
+                  className="group border-t border-[#2b3139] bg-[#0f1115]"
+                  aria-label={`Strategy provenance ${strategyEvaluation.scriptId}`}
+                  title={`scriptHash=${strategyEvaluation.scriptHash} · evaluationId=${strategyEvaluation.evaluationId} · candleCutoff=${strategyEvaluation.context.candleCutoff} · snapshots=${strategyEvaluation.context.snapshotIds.join(",")}`}
+                >
                   <summary className="ui-pressable flex min-h-9 cursor-pointer list-none items-center justify-between px-3 text-[9px] text-[#848e9c] hover:text-[#b7bdc6]">
                     Chi tiết strategy
                     <span aria-hidden="true" className="transition-transform group-open:rotate-45">+</span>
                   </summary>
-                  <div className="border-t border-[#2b3139] px-3 py-2 text-[9px] leading-4 text-[#5e6673]" title={`scriptHash=${strategyEvaluation.scriptHash} · evaluationId=${strategyEvaluation.evaluationId} · candleCutoff=${strategyEvaluation.context.candleCutoff} · snapshots=${strategyEvaluation.context.snapshotIds.join(",")}`}>
+                  <div className="border-t border-[#2b3139] px-3 py-2 text-[9px] leading-4 text-[#5e6673]">
                     <p><span className="font-medium text-[#b7bdc6]">{strategyEvaluation.scriptId}</span>{` · đạt ${(strategyEvaluation.score * 100).toFixed(0)}% · dữ liệu ${(strategyEvaluation.coverage * 100).toFixed(0)}%`}</p>
                     <p className="mt-1 font-mono">script {shortFingerprint(strategyEvaluation.scriptHash)} · eval {shortFingerprint(strategyEvaluation.evaluationId)}</p>
                     <p className="font-mono">cutoff {scannerCutoffLabel(strategyEvaluation.context.candleCutoff)}</p>
