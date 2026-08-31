@@ -44,10 +44,11 @@ export default function AnalysisTabStrip({ activeTab, onTabChange }: Props): Rea
               tabIndex={isActive ? 0 : -1}
               onClick={() => onTabChange(tab.id)}
               onKeyDown={(event) => moveSelection(event, index)}
-              className={`ui-pressable min-h-10 min-w-0 rounded-[5px] px-1.5 text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#fcd535] ${isActive ? "bg-[#2b3139] text-[#eaecef]" : "text-[#848e9c] hover:bg-[#181a20] hover:text-[#eaecef]"}`}
+              className={`ui-pressable relative min-h-10 min-w-0 rounded-[5px] px-1.5 text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#fcd535] ${isActive ? "bg-[#2b3139] text-[#eaecef]" : "text-[#848e9c] hover:bg-[#181a20] hover:text-[#eaecef]"}`}
             >
               <span className="block truncate text-[10px] font-semibold sm:text-[11px]">{tab.label}</span>
               <span className={`mt-0.5 block text-[8px] ${isActive ? "text-[#fcd535]" : "text-[#5e6673]"}`} aria-hidden="true">{tab.shortLabel}</span>
+              {isActive && <span className="ui-tab-indicator absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#fcd535]" aria-hidden="true" />}
             </button>
           );
         })}
