@@ -6,11 +6,11 @@ interface Props {
   onTabChange: (tab: CompactAnalysisTabId) => void;
 }
 
-const tabs: ReadonlyArray<{ id: CompactAnalysisTabId; label: string }> = [
-  { id: "trend", label: "Xu hướng" },
-  { id: "price", label: "Mức giá" },
-  { id: "flow", label: "Dòng tiền" },
-  { id: "scenario", label: "Kịch bản" },
+const tabs: ReadonlyArray<{ id: CompactAnalysisTabId; label: string; shortLabel: string }> = [
+  { id: "trend", label: "Xu hướng", shortLabel: "Trend" },
+  { id: "price", label: "Mức giá", shortLabel: "Price" },
+  { id: "flow", label: "Dòng tiền", shortLabel: "Flow" },
+  { id: "scenario", label: "Kịch bản", shortLabel: "Plan" },
 ];
 
 export default function AnalysisTabStrip({ activeTab, onTabChange }: Props): ReactNode {
@@ -29,8 +29,8 @@ export default function AnalysisTabStrip({ activeTab, onTabChange }: Props): Rea
   };
 
   return (
-    <nav className="border-b border-[#2b3139] bg-[#181a20] px-3" aria-label="Góc nhìn nhanh">
-      <div className="grid h-11 grid-cols-4 gap-1" role="tablist">
+    <nav className="border-b border-[#2b3139] bg-[#181a20] px-3 py-2.5" aria-label="Góc nhìn nhanh">
+      <div className="grid grid-cols-4 gap-1 rounded-[7px] border border-[#2b3139] bg-[#111318] p-1" role="tablist">
         {tabs.map((tab, index) => {
           const isActive = activeTab === tab.id;
           return (
@@ -44,10 +44,10 @@ export default function AnalysisTabStrip({ activeTab, onTabChange }: Props): Rea
               tabIndex={isActive ? 0 : -1}
               onClick={() => onTabChange(tab.id)}
               onKeyDown={(event) => moveSelection(event, index)}
-              className={`ui-pressable relative min-w-0 px-0.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#fcd535] sm:text-xs ${isActive ? "text-[#eaecef]" : "text-[#848e9c] hover:text-[#eaecef]"}`}
+              className={`ui-pressable min-h-10 min-w-0 rounded-[5px] px-1.5 text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#fcd535] ${isActive ? "bg-[#2b3139] text-[#eaecef]" : "text-[#848e9c] hover:bg-[#181a20] hover:text-[#eaecef]"}`}
             >
-              {tab.label}
-              {isActive && <span aria-hidden="true" className="ui-tab-indicator absolute inset-x-0 bottom-0 h-0.5 bg-[#fcd535] shadow-[0_0_10px_rgba(252,213,53,0.25)]" />}
+              <span className="block truncate text-[10px] font-semibold sm:text-[11px]">{tab.label}</span>
+              <span className={`mt-0.5 block text-[8px] ${isActive ? "text-[#fcd535]" : "text-[#5e6673]"}`} aria-hidden="true">{tab.shortLabel}</span>
             </button>
           );
         })}
