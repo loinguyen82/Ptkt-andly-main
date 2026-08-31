@@ -253,19 +253,20 @@ export default function TradingDashboard() {
     seeds.push({ timeframe, candles: primaryCandles, externalLevels: ichimokuExternalLevels, tickSize: selectedContract.tickSize });
     return ichimokuMtfManager.seedMany(selectedContract.displaySymbol, seeds).get(timeframe) ?? null;
   }, [ichimokuExternalLevels, ichimokuMtfManager, klines, mtfMarket, mtfMarketReady, mtfTimeframes, selectedContract.displaySymbol, selectedContract.tickSize, timeframe]);
+  const fibInput = trendlineSettings.drawingInput === "BODY" ? "body" as const : "wick" as const;
   const evaluatedAutoFib = useMemo(() => autoFibEngine.evaluate({
     instrument: { symbol: selectedContract.apiSymbol, tickSize: selectedContract.tickSize, displayDecimals: selectedContract.pricePrecision },
     timeframe,
     candles: klines.map((candle) => ({ time: candle.openTime, open: candle.open, high: candle.high, low: candle.low, close: candle.close, isClosed: candle.isClosed === true })),
     profile: defaultProfile(),
     structuralProfile: defaultStructuralProfile("standard", timeframe),
-    input: "wick",
+    input: fibInput,
     inputDetectionMode: "source-native",
     orientation: "endpoint-zero",
     completionPolicy: nextOppositeStructuralPoint,
     currentBarPolicy: "closed-bars-only",
     ratios: DEFAULT_FIB_RATIOS,
-  }, autoFibSnapshot), [klines, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe, autoFibSnapshot]);
+  }, autoFibSnapshot), [fibInput, klines, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe, autoFibSnapshot]);
   const activeAutoFibSnapshot = evaluatedAutoFib.snapshot;
   const ichimokuLevels = useMemo(() => {
     if (!ichimokuSnapshot) return [];
@@ -298,8 +299,9 @@ export default function TradingDashboard() {
         displayDecimals: selectedContract.pricePrecision,
       },
       series,
+      fibInput,
     );
-  }, [mtfMarket.higher, mtfMarket.lower, mtfMarketReady, mtfTimeframes.higher, mtfTimeframes.lower, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe]);
+  }, [fibInput, mtfMarket.higher, mtfMarket.lower, mtfMarketReady, mtfTimeframes.higher, mtfTimeframes.lower, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe]);
   const fibPolicySources = useMemo(
     () => [...trendlineAnalysis.pivotSources, ...trendlineAnalysis.ichimokuSources, ...otherTimeframeFibSources],
     [otherTimeframeFibSources, trendlineAnalysis.ichimokuSources, trendlineAnalysis.pivotSources],
@@ -404,6 +406,7 @@ export default function TradingDashboard() {
         tradeEligible: line.features.tradeEligible,
       }] : [];
     });
+    const fibReactionByRatio = new Map(evaluatedAutoFib.reactions.map((reaction) => [reaction.ratio, reaction] as const));
     const engine = {
       ...(fourTabSnapshot ? {
         direction: fourTabSnapshot.directionStructure.direction,
@@ -449,11 +452,19 @@ export default function TradingDashboard() {
         end: { price: activeAutoFibSnapshot.end.price, time: activeAutoFibSnapshot.end.time },
         levels: activeAutoFibSnapshot.levels.slice(0, 16).map((level) => {
           const confluence = fibConfluence?.resultByRatio[String(level.ratio)];
+          const reaction = fibReactionByRatio.get(level.ratio);
           return {
             ratio: level.ratio,
             price: level.displayPrice,
             role: level.role.toUpperCase().replace(/-/gu, "_"),
             ...(confluence ? { confluenceScore: confluence.score, qualified: confluence.qualified, sourceFamilies: [...new Set(confluence.evidence.map((item) => item.source.toUpperCase().replace(/-/gu, "_")))].slice(0, 8) } : {}),
+            ...(reaction ? {
+              touchEpisodes: reaction.touchEpisodes,
+              wickRejections: reaction.wickRejections,
+              rejectionRate: reaction.rejectionRate,
+              ...(reaction.lastTouchedAt === undefined ? {} : { lastTouchedAt: reaction.lastTouchedAt }),
+              ...(reaction.lastRejectedAt === undefined ? {} : { lastRejectedAt: reaction.lastRejectedAt }),
+            } : {}),
           };
         }),
       } } : {}),
@@ -541,7 +552,7 @@ export default function TradingDashboard() {
         })),
       },
     };
-  }, [activeAutoFibSnapshot, activeDestination, currentPivotRecord, fibConfluence, fourTabSnapshot, ichimokuSnapshot, klines, lastUpdated, longShortRatio, macd, mtfMarket.higher, mtfMarket.lower, mtfTimeframes.higher, mtfTimeframes.lower, openInterest, premiumIndex, rsi, scannerResults, scannerRunning, selectedContract.displaySymbol, selectedContract.pricePrecision, selectedPair.currentPrice, ticker, timeframe, trendlineAnalysis.output]);
+  }, [activeAutoFibSnapshot, activeDestination, currentPivotRecord, evaluatedAutoFib.reactions, fibConfluence, fourTabSnapshot, ichimokuSnapshot, klines, lastUpdated, longShortRatio, macd, mtfMarket.higher, mtfMarket.lower, mtfTimeframes.higher, mtfTimeframes.lower, openInterest, premiumIndex, rsi, scannerResults, scannerRunning, selectedContract.displaySymbol, selectedContract.pricePrecision, selectedPair.currentPrice, ticker, timeframe, trendlineAnalysis.output]);
   const averageVolume = useMemo(() => {
     return calculateAverageVolume(klines);
   }, [klines]);
