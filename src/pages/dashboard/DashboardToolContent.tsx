@@ -37,14 +37,17 @@ function MarketTrendDetails({ snapshot }: { snapshot: IchimokuAnalysisSnapshot |
 
   return (
     <details
-      className="group border border-[#2b3139] bg-[#181a20]"
+      className="group overflow-hidden rounded-[7px] border border-[#2b3139] bg-[#111318]"
       onToggle={(event) => {
         if (event.currentTarget.open) setHasOpened(true);
       }}
     >
-      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between px-3 text-xs font-medium text-[#b7bdc6] hover:bg-[#1e2329]">
-        Xu hướng nhiều lớp
-        <span aria-hidden="true" className="text-base text-[#5e6673] transition-transform group-open:rotate-45">+</span>
+      <summary className="ui-pressable flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3.5 text-left hover:bg-[#181a20]">
+        <span className="min-w-0">
+          <span className="block text-[11px] font-medium text-[#b7bdc6]">Phân tích xu hướng nhiều lớp</span>
+          <span className="mt-0.5 block truncate text-[9px] text-[#5e6673]">Ichimoku và các tín hiệu nền · mở khi cần xem sâu</span>
+        </span>
+        <span aria-hidden="true" className="shrink-0 rounded-[4px] bg-[#1e2329] px-2 py-1 text-[9px] text-[#848e9c] group-open:text-[#fcd535]">Chi tiết</span>
       </summary>
       <div className="border-t border-[#2b3139]">
         {hasOpened ? (
