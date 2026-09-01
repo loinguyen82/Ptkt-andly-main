@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { replayPivotLevel } from "./trade-replay";
+
+const XAU_TICK_SIZE = 0.01;
+const XAU_FIVE_POINT_MOVE = {
+  touchToleranceTicks: 1,
+  reclaimTicks: 500,
+  failureTicks: 500,
+} as const;
+
+describe("pivot trade replay - additional Binance XAUUSDT fixtures", () => {
+  it("classifies Woodie S1 as a rejection when +5 occurs before -5", () => {
+    const level = 4419.305;
+    const result = replayPivotLevel([
+      { timeMs: 1_788_249_833_391, price: 4419.45 },
+      { timeMs: 1_788_249_833_441, price: 4419.32 },
+      { timeMs: 1_788_249_833_441, price: 4419.30 },
+      { timeMs: 1_788_249_834_891, price: 4418.40 },
+      { timeMs: 1_788_249_935_678, price: 4424.30 },
+      { timeMs: 1_788_249_935_679, price: 4424.32 },
+    ], level, "support", XAU_TICK_SIZE, XAU_FIVE_POINT_MOVE);
+
+    expect(result.outcome).toBe("rejection");
+    expect(result.firstTouchTimeMs).toBe(1_788_249_833_441);
+    expect(result.firstTouchPrice).toBe(4419.30);
+    expect(result.timeToFailureMs).toBeNull();
+    expect(result.timeToReclaimMs).toBe(102_238);
+  });
+
+  it("classifies Fibonacci S2 as a rejection when +5 occurs before -5", () => {
+    const level = 4398.54842;
+    const result = replayPivotLevel([
+      { timeMs: 1_788_250_212_423, price: 4398.57 },
+      { timeMs: 1_788_250_212_423, price: 4398.55 },
+      { timeMs: 1_788_250_359_757, price: 4403.54 },
+      { timeMs: 1_788_250_359_758, price: 4403.55 },
+    ], level, "support", XAU_TICK_SIZE, XAU_FIVE_POINT_MOVE);
+
+    expect(result.outcome).toBe("rejection");
+    expect(result.firstTouchTimeMs).toBe(1_788_250_212_423);
+    expect(result.firstTouchPrice).toBe(4398.55);
+    expect(result.timeToFailureMs).toBeNull();
+    expect(result.timeToReclaimMs).toBe(147_335);
+  });
+
+  it("classifies Camarilla S1 as a break and does not count a near miss as touch", () => {
+    const level = 4401.50 - (4476.81 - 4401.50) / 12;
+    const result = replayPivotLevel([
+      { timeMs: 1_788_251_021_949, price: 4395.25 },
+      { timeMs: 1_788_251_021_950, price: 4395.23 },
+      { timeMs: 1_788_251_022_279, price: 4394.89 },
+      { timeMs: 1_788_251_057_575, price: 4390.23 },
+      { timeMs: 1_788_251_057_575, price: 4390.22 },
+    ], level, "support", XAU_TICK_SIZE, XAU_FIVE_POINT_MOVE);
+
+    expect(result.outcome).toBe("break");
+    expect(result.firstTouchTimeMs).toBe(1_788_251_021_950);
+    expect(result.firstTouchPrice).toBe(4395.23);
+    expect(result.timeToReclaimMs).toBeNull();
+    expect(result.timeToFailureMs).toBe(35_625);
+  });
+});
