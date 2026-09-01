@@ -23,6 +23,18 @@ export default function TrendlineSettingsPanel({ settings, onChange, onReset }: 
 
       <div className="grid grid-cols-2 gap-3 text-xs">
         <label className="text-[#848e9c]">
+          Kiểu phân tích
+          <select
+            value={settings.analysisType}
+            onChange={(event) => update("analysisType", event.target.value as TrendlineUiSettings["analysisType"])}
+            className="mt-1.5 h-9 w-full rounded-[3px] border border-[#474d57] bg-[#181a20] px-2 text-[#eaecef] outline-none focus:border-[#fcd535]"
+          >
+            <option value="enhanced">Enhanced · nhạy hơn</option>
+            <option value="standard">Standard · cân bằng</option>
+            <option value="original">Original · swing lớn</option>
+          </select>
+        </label>
+        <label className="text-[#848e9c]">
           Cách lấy giá
           <select
             value={settings.drawingInput}
