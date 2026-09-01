@@ -5,9 +5,52 @@ import type { MarketTabProps, ScannerTabProps } from "@/features/dashboardTabs";
 import type { MarketNewsTabProps } from "@/features/market-news/MarketNewsTab";
 import type { IchimokuAnalysisSnapshot } from "@/spidertrend-ichimoku/types";
 
+const SETTINGS_CHUNK_RELOAD_KEY = "ptkt-settings-chunk-reload-v1";
+
+export function isDynamicImportChunkError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return [
+    "failed to fetch dynamically imported module",
+    "importing a module script failed",
+    "error loading dynamically imported module",
+    "failed to load module script",
+    "chunkloaderror",
+    "loading chunk",
+  ].some((needle) => message.toLowerCase().includes(needle));
+}
+
+async function loadSettingsTab() {
+  try {
+    const module = await import("@/components/SettingsTab");
+    try {
+      sessionStorage.removeItem(SETTINGS_CHUNK_RELOAD_KEY);
+    } catch {
+      // Storage is best-effort only.
+    }
+    return module;
+  } catch (error) {
+    if (typeof window !== "undefined" && isDynamicImportChunkError(error)) {
+      let shouldReload = false;
+      try {
+        if (sessionStorage.getItem(SETTINGS_CHUNK_RELOAD_KEY) !== "1") {
+          sessionStorage.setItem(SETTINGS_CHUNK_RELOAD_KEY, "1");
+          shouldReload = true;
+        }
+      } catch {
+        // Avoid a reload loop when sessionStorage is unavailable.
+      }
+      if (shouldReload) {
+        window.location.reload();
+        return new Promise<never>(() => undefined);
+      }
+    }
+    throw error;
+  }
+}
+
 const IchimokuAnalysisPanel = lazy(() => import("@/components/IchimokuAnalysisPanel"));
 const FuturesDemoTab = lazy(() => import("@/components/FuturesDemoTab"));
-const SettingsTab = lazy(() => import("@/components/SettingsTab"));
+const SettingsTab = lazy(loadSettingsTab);
 const MarketNewsTab = lazy(() => import("@/features/market-news/MarketNewsTab"));
 const MarketTab = lazy(() => import("@/features/dashboardTabs").then((module) => ({ default: module.MarketTab })));
 const ScannerTab = lazy(() => import("@/features/dashboardTabs").then((module) => ({ default: module.ScannerTab })));
