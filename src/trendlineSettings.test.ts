@@ -6,11 +6,13 @@ describe("trendline UI settings", () => {
   beforeEach(() => localStorage.clear());
 
   it("validates and clamps persisted values", () => {
-    expect(normalizeTrendlineUiSettings({ drawingInput: "BAD", qualityMode: "BAD", minimumScore: 120, primaryLineCount: -5, nearTouchAtrFactor: Number.NaN })).toEqual({
+    expect(normalizeTrendlineUiSettings({ analysisType: "BAD", drawingInput: "BAD", qualityMode: "BAD", minimumScore: 120, primaryLineCount: -5, nearTouchAtrFactor: Number.NaN })).toEqual({
       ...DEFAULT_TRENDLINE_UI_SETTINGS,
       minimumScore: 100,
       primaryLineCount: 1,
     });
+    expect(normalizeTrendlineUiSettings({ ...DEFAULT_TRENDLINE_UI_SETTINGS, analysisType: "enhanced" }).analysisType).toBe("enhanced");
+    expect(normalizeTrendlineUiSettings({ ...DEFAULT_TRENDLINE_UI_SETTINGS, analysisType: "original" }).analysisType).toBe("original");
   });
 
   it("falls back when stored JSON or storage access is unavailable", () => {
