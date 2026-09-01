@@ -48,7 +48,10 @@ export const SPIDERTREND_CANONICAL_V2: TrendlineEngineProfile = {
     atrPeriod: 14,
     atrFactor: 1.5,
     adjacentProminence: "MIN_BOTH",
-    peakDownSource: "LOW_VS_LOW",
+    // TrendSpider's current Formula Reference explicitly defines peaksDown
+    // prominence using the bar HIGH versus the adjacent bar HIGH, even though
+    // the triggering bounceDown itself is a LOW touch.
+    peakDownSource: "HIGH_VS_HIGH",
   },
 
   violations: {
@@ -113,7 +116,6 @@ export const TRENDSPIDER_EXACT_UNRESOLVED_FIELDS = [
   "reaction.detector window orientation and tie handling",
   "touch tolerance/comparator",
   "bounce adjacent-bar direction",
-  "peakDown prominence source",
   "violation crossing comparator",
   "formula merge and cross-set ownership",
   "More Lines threshold",
