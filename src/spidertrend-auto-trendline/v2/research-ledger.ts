@@ -38,9 +38,9 @@ export const RESEARCH_LEDGER: readonly EvidenceTag[] = [
     profile: "UNVERSIONED_DOCS",
   },
   {
-    level: "MAU_THUAN_NGUON",
-    claim: "PeakDown prominence source is inconsistent in documentation.",
-    source: "Official Formula Reference wording",
+    level: "XAC_NHAN_TRUC_TIEP",
+    claim: "PeakDown is triggered by a low-touch bounce, while its documented long-bar prominence compares the bar high with the adjacent bar high.",
+    source: "Official TrendSpider Formula Reference",
     profile: "UNVERSIONED_DOCS",
   },
   {
