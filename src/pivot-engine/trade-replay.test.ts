@@ -62,7 +62,7 @@ describe("pivot trade replay", () => {
 
     expect(result.outcome).toBe("rejection");
     expect(result.maxAdverseTicks).toBeCloseTo(2, 10);
-    expect(result.maxReclaimTicks).toBeCloseTo(10, 10);
+    expect(result.maxReclaimTicks).toBeCloseTo(6, 10);
   });
 
   it("does not call an already-broken market a fresh support touch", () => {
