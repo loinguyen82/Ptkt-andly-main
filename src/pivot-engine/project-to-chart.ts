@@ -12,8 +12,8 @@ export interface DailyPeriodResolver {
 /**
  * Resolves a timestamp to the Daily period that contains it, using the
  * actual boundaries of the provider's Daily bars — never a hardcoded
- * rollover assumption (spec §7.2/§9.2). A timestamp belongs to the latest
- * Daily period whose startTimeMs is <= timestamp.
+ * rollover assumption. A timestamp belongs to the latest Daily period whose
+ * startTimeMs is <= timestamp.
  */
 export function createDailyPeriodResolver(
   dailyBars: readonly DailyBar[],
@@ -57,12 +57,7 @@ export function pivotRecordsByEffectivePeriod(
   return new Map(records.map((record) => [record.effectivePeriodId, record]));
 }
 
-/**
- * Projects each chart candle to the Pivot levels of the Daily period it
- * belongs to. Levels stay flat across every candle of the same period —
- * the stair-step boundary happens naturally because effectivePeriodId (and
- * therefore the looked-up record) only changes at the Daily rollover.
- */
+/** Projects each chart candle to the Pivot levels of its Daily period. */
 export function projectPivotsToChart(
   candles: readonly ChartCandle[],
   pivotByPeriodId: ReadonlyMap<string, DailyPivotRecord>,
@@ -70,27 +65,22 @@ export function projectPivotsToChart(
 ): Array<ProjectedPivotPoint | null> {
   return candles.map((candle) => {
     const periodId = getDailyPeriodId(candle.timeMs);
-
-    if (!periodId) {
-      return null;
-    }
-
+    if (!periodId) return null;
     const pivot = pivotByPeriodId.get(periodId);
-
-    if (!pivot) {
-      return null;
-    }
+    if (!pivot) return null;
 
     return {
       timeMs: candle.timeMs,
       effectivePeriodId: periodId,
       p: pivot.p,
       r1: pivot.r1,
-      r2: pivot.r2,
-      r3: pivot.r3,
+      ...(pivot.r2 === undefined ? {} : { r2: pivot.r2 }),
+      ...(pivot.r3 === undefined ? {} : { r3: pivot.r3 }),
+      ...(pivot.r4 === undefined ? {} : { r4: pivot.r4 }),
       s1: pivot.s1,
-      s2: pivot.s2,
-      s3: pivot.s3,
+      ...(pivot.s2 === undefined ? {} : { s2: pivot.s2 }),
+      ...(pivot.s3 === undefined ? {} : { s3: pivot.s3 }),
+      ...(pivot.s4 === undefined ? {} : { s4: pivot.s4 }),
     };
   });
 }

@@ -210,14 +210,14 @@ export default function TradingDashboard() {
   }, [marketPair, selectedContract, ticker]);
   const dailyPivotRecords = useMemo(() => {
     const dailyBars = dailyBarsFromFuturesKlines(selectedContract, dailyKlines, dailyPivotPeriod.effectiveFromMs);
-    const historical = buildDailyPivotRecords(dailyBars);
-    const current = buildCurrentDailyPivotRecords(dailyBars, dailyPivotPeriod);
+    const historical = buildDailyPivotRecords(dailyBars, pivotSettings.method);
+    const current = buildCurrentDailyPivotRecords(dailyBars, dailyPivotPeriod, pivotSettings.method);
     // A just-closed Daily bar may arrive during the rollover refetch. It is
     // historical only when its effective period precedes the one currently on
     // screen; the derived record owns today's effective period.
     return [...historical.filter((record) => record.effectivePeriodId !== dailyPivotPeriod.effectivePeriodId), ...current]
       .sort((left, right) => left.effectiveFromMs - right.effectiveFromMs);
-  }, [dailyKlines, dailyPivotPeriod, selectedContract]);
+  }, [dailyKlines, dailyPivotPeriod, pivotSettings.method, selectedContract]);
   const currentPivotRecord = useMemo(() => {
     return dailyPivotRecords.find(
       (record) => record.effectivePeriodId === dailyPivotPeriod.effectivePeriodId,

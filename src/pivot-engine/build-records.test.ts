@@ -32,6 +32,7 @@ describe("buildDailyPivotRecords", () => {
     expect(records[0].referencePeriodId).toBe(day0.periodId);
     expect(records[0].effectivePeriodId).toBe(day1.periodId);
     expect(records[0].p).toBeCloseTo((110 + 100 + 106) / 3, 10);
+    expect(records[0].method).toBe("classic");
   });
 
   it("produces no record for the first Daily period", () => {
@@ -128,6 +129,38 @@ describe("buildDailyPivotRecords", () => {
     expect(current.referencePeriodId).toBe(previousDay.periodId);
     expect(current.referenceHigh).toBe(120);
     expect(current.p).toBeCloseTo((120 + 100 + 110) / 3, 10);
+  });
+
+  it("routes DeMark through the previous completed bar's Open without reading the forming day", () => {
+    const previousDay = makeBar({
+      startTimeMs: DAY_MS * 4,
+      open: 104,
+      high: 110,
+      low: 100,
+      close: 106,
+    });
+    const formingToday = makeBar({
+      startTimeMs: DAY_MS * 5,
+      open: 50_000,
+      high: 99_999,
+      low: 1,
+      close: 88_888,
+      isComplete: false,
+    });
+
+    const [current] = buildCurrentDailyPivotRecords([formingToday, previousDay], {
+      effectivePeriodId: String(DAY_MS * 5),
+      effectiveFromMs: DAY_MS * 5,
+      referencePeriodId: String(DAY_MS * 4),
+    }, "demark");
+
+    expect(current.method).toBe("demark");
+    expect(current.referenceOpen).toBe(104);
+    expect(current.p).toBe(106.5);
+    expect(current.r1).toBe(113);
+    expect(current.s1).toBe(103);
+    expect(current.r2).toBeUndefined();
+    expect(current.s2).toBeUndefined();
   });
 
   it("does not carry a stale Pivot set into a current period whose prior Daily bar is missing", () => {

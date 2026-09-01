@@ -9,17 +9,9 @@ export interface TrendlineAnalysisRequest {
   timeframe: string;
   tickSize: number;
   klines: readonly BinanceFuturesKline[];
-  /**
-   * Pivot levels are presentation/confluence metadata. They must not alter
-   * the native Auto Trendline candidate universe or Most Relevant selection:
-   * those views are defined by the trendline engine's own quality policy.
-   */
+  /** Pivot levels are presentation/confluence metadata only. */
   pivotRecord?: DailyPivotRecord;
   ichimokuLevels?: readonly number[];
-  /**
-   * This is a genuine engine-input choice: switching wick/body changes the
-   * candle values used to construct native trendline geometry.
-   */
   drawingInput?: "WICK" | "BODY";
 }
 
@@ -33,15 +25,26 @@ export interface TrendlineAnalysis {
 
 export function pivotConfluenceSources(record: DailyPivotRecord | undefined): ConfluenceSourceLevel[] {
   if (!record) return [];
-  const levels = { p: record.p, r1: record.r1, r2: record.r2, r3: record.r3, s1: record.s1, s2: record.s2, s3: record.s3 };
-  // These are classic Daily Pivot levels regardless of the chart timeframe.
-  return Object.entries(levels).map(([referenceId, price]) => ({
-    source: "pivot",
-    timeframe: "1D",
-    price,
-    strength: 1,
-    referenceId,
-  }));
+  const levels = {
+    p: record.p,
+    r1: record.r1,
+    r2: record.r2,
+    r3: record.r3,
+    r4: record.r4,
+    s1: record.s1,
+    s2: record.s2,
+    s3: record.s3,
+    s4: record.s4,
+  };
+  return Object.entries(levels)
+    .filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]))
+    .map(([referenceId, price]) => ({
+      source: "pivot",
+      timeframe: "1D",
+      price,
+      strength: 1,
+      referenceId,
+    }));
 }
 
 export function ichimokuConfluenceSources(
@@ -61,9 +64,6 @@ export function ichimokuConfluenceSources(
 export function trendlineConfluenceSources(output: EngineOutput): ConfluenceSourceLevel[] {
   const currentIndex = Math.max(0, output.diagnostics.candleCount - 1);
   return output.mostRelevantLines.flatMap((line) => {
-    // A projected candidate with only its two construction anchors is not
-    // independent support/resistance yet. Never let it reinforce Fib or
-    // promote a Four-tab route before the engine's confirmation threshold.
     if (!line.features.tradeEligible) return [];
     const projectedPrice = line.geometry.scaleMode === "LINEAR"
       ? line.geometry.slope * currentIndex + line.geometry.intercept
