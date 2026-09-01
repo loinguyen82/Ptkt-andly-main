@@ -29,12 +29,13 @@ export interface PivotHybridSelectorOptions {
   minimumTouchEpisodes?: number;
   touchToleranceTicks?: number;
   minimumWickFraction?: number;
+  dedupeToleranceTicks?: number;
   minimumRailGapTicks?: number;
 }
 
 export interface PivotHybridCandidateStat {
   method: PivotMethod;
-  level: HybridPivotRailKey;
+  sourceLevel: HybridPivotRailKey;
   touchEpisodes: number;
   wickRejections: number;
   holds: number;
@@ -42,20 +43,48 @@ export interface PivotHybridCandidateStat {
   score: number;
 }
 
+export interface PivotHybridProvenance {
+  method: PivotMethod;
+  sourceLevel: HybridPivotRailKey;
+  price: number;
+  stat?: PivotHybridCandidateStat;
+}
+
 export interface PivotHybridSelection {
   /** Composite levels for the next effective Daily period. */
   levels: PivotLevels;
   /** The standard method that owns the central P anchor. */
   centerMethod: PivotMethod;
+  /** Representative canonical method for each final composite rail. */
   sourceByLevel: Partial<Record<PivotLevelKey, PivotMethod>>;
+  /** Original source slot before physical-price sorting renamed the final rail. */
+  sourceLevelByLevel: Partial<Record<HybridPivotRailKey, HybridPivotRailKey>>;
+  /** All canonical sources that collapse into the same physical price zone. */
+  provenanceByLevel: Partial<Record<HybridPivotRailKey, readonly PivotHybridProvenance[]>>;
+  /** Score of the representative source. Duplicate sources are never summed. */
   statsByLevel: Partial<Record<HybridPivotRailKey, PivotHybridCandidateStat>>;
   eligibleTrainingSessions: number;
   selectionTimeMs: number;
 }
 
+interface CurrentCandidate {
+  method: PivotMethod;
+  sourceLevel: HybridPivotRailKey;
+  price: number;
+  stat: PivotHybridCandidateStat;
+}
+
+interface PhysicalRailCluster {
+  anchorPrice: number;
+  representative: CurrentCandidate;
+  members: CurrentCandidate[];
+}
+
 const DEFAULT_METHODS: readonly PivotMethod[] = ["classic", "fibonacci", "woodie", "camarilla", "demark"];
 const SUPPORT_KEYS: readonly HybridPivotRailKey[] = ["s1", "s2", "s3", "s4"];
 const RESISTANCE_KEYS: readonly HybridPivotRailKey[] = ["r1", "r2", "r3", "r4"];
+const METHOD_ORDER = new Map(DEFAULT_METHODS.map((method, index) => [method, index]));
+const LEVEL_ORDER = new Map([...SUPPORT_KEYS, ...RESISTANCE_KEYS].map((level, index) => [level, index]));
 
 function finiteCandle(candle: PivotReactionCandle): boolean {
   return candle.isClosed === true
@@ -104,14 +133,14 @@ function wickRejects(
 
 function scoreCandidate(
   method: PivotMethod,
-  level: HybridPivotRailKey,
+  sourceLevel: HybridPivotRailKey,
   sessions: readonly PivotHybridTrainingSession[],
   tickSize: number,
   touchToleranceTicks: number,
   minimumWickFraction: number,
 ): PivotHybridCandidateStat {
   const tolerance = tickSize * touchToleranceTicks;
-  const support = isSupport(level);
+  const support = isSupport(sourceLevel);
   let touchEpisodes = 0;
   let wickRejections = 0;
   let holds = 0;
@@ -125,7 +154,7 @@ function scoreCandidate(
       session.reference.low,
       session.reference.close,
     );
-    const price = railPrice(generated, level);
+    const price = railPrice(generated, sourceLevel);
     if (price === undefined) continue;
 
     let insideEpisode = false;
@@ -174,17 +203,17 @@ function scoreCandidate(
   }
 
   if (touchEpisodes === 0) {
-    return { method, level, touchEpisodes, wickRejections, holds, falseBreaks, score: 0 };
+    return { method, sourceLevel, touchEpisodes, wickRejections, holds, falseBreaks, score: 0 };
   }
 
   const rejectionRate = wickRejections / touchEpisodes;
   const holdRate = holds / touchEpisodes;
   const falseBreakRate = falseBreaks / touchEpisodes;
-  // Keep the prototype deliberately interpretable: reward wick rejection and
-  // closes that hold the rail, penalize closes through it. No future bars are
-  // required to score an episode.
+  // Deliberately interpretable prototype: reward same-candle wick rejection
+  // and closes that hold the rail; penalize closes through it. No future bar
+  // after the touch is required to score an episode.
   const score = 2 * rejectionRate + 0.5 * holdRate - 1.5 * falseBreakRate;
-  return { method, level, touchEpisodes, wickRejections, holds, falseBreaks, score };
+  return { method, sourceLevel, touchEpisodes, wickRejections, holds, falseBreaks, score };
 }
 
 function eligibleSessions(
@@ -205,62 +234,115 @@ function uniqueMethods(methods: readonly PivotMethod[]): PivotMethod[] {
   return [...new Set(methods)];
 }
 
-function rankedCandidates(
-  level: HybridPivotRailKey,
-  methods: readonly PivotMethod[],
-  stats: ReadonlyMap<string, PivotHybridCandidateStat>,
-  minimumTouchEpisodes: number,
-  enoughTraining: boolean,
-): PivotHybridCandidateStat[] {
-  if (!enoughTraining) return [];
-  const methodRank = new Map(methods.map((method, index) => [method, index]));
-  return methods
-    .map((method) => stats.get(`${method}:${level}`))
-    .filter((candidate): candidate is PivotHybridCandidateStat => Boolean(candidate))
-    .filter((candidate) => candidate.touchEpisodes >= minimumTouchEpisodes)
-    .sort((left, right) => right.score - left.score
-      || right.touchEpisodes - left.touchEpisodes
-      || (methodRank.get(left.method) ?? 999) - (methodRank.get(right.method) ?? 999));
+function candidateRank(left: CurrentCandidate, right: CurrentCandidate): number {
+  return right.stat.score - left.stat.score
+    || right.stat.touchEpisodes - left.stat.touchEpisodes
+    || (METHOD_ORDER.get(left.method) ?? 999) - (METHOD_ORDER.get(right.method) ?? 999)
+    || (LEVEL_ORDER.get(left.sourceLevel) ?? 999) - (LEVEL_ORDER.get(right.sourceLevel) ?? 999);
 }
 
-function selectRail(
-  level: HybridPivotRailKey,
-  previousPrice: number,
-  support: boolean,
-  currentByMethod: ReadonlyMap<PivotMethod, PivotLevels>,
-  ranked: readonly PivotHybridCandidateStat[],
-  fallbackMethod: PivotMethod,
-  minimumGap: number,
-): { price: number; method: PivotMethod; stat?: PivotHybridCandidateStat } | undefined {
-  const tried = new Set<PivotMethod>();
-  const ordered = [
-    ...ranked.map((candidate) => ({ method: candidate.method, stat: candidate })),
-    { method: fallbackMethod, stat: undefined },
-  ];
+function clusterPhysicalRails(
+  candidates: readonly CurrentCandidate[],
+  dedupeTolerance: number,
+): PhysicalRailCluster[] {
+  const sorted = [...candidates].sort((left, right) => left.price - right.price || candidateRank(left, right));
+  const clusters: PhysicalRailCluster[] = [];
 
-  for (const candidate of ordered) {
-    if (tried.has(candidate.method)) continue;
-    tried.add(candidate.method);
-    const levels = currentByMethod.get(candidate.method);
-    if (!levels) continue;
-    const price = railPrice(levels, level);
-    if (price === undefined) continue;
-    const validOrder = support
-      ? price <= previousPrice - minimumGap
-      : price >= previousPrice + minimumGap;
-    if (!validOrder) continue;
-    return { price, method: candidate.method, ...(candidate.stat ? { stat: candidate.stat } : {}) };
+  for (const candidate of sorted) {
+    const cluster = clusters.find((item) => Math.abs(candidate.price - item.anchorPrice) <= dedupeTolerance);
+    if (!cluster) {
+      clusters.push({ anchorPrice: candidate.price, representative: candidate, members: [candidate] });
+      continue;
+    }
+    cluster.members.push(candidate);
+    if (candidateRank(candidate, cluster.representative) < 0) cluster.representative = candidate;
   }
-  return undefined;
+
+  return clusters;
+}
+
+function selectDistinctClusters(
+  clusters: readonly PhysicalRailCluster[],
+  minimumGap: number,
+): PhysicalRailCluster[] {
+  const ranked = [...clusters].sort((left, right) => candidateRank(left.representative, right.representative));
+  const selected: PhysicalRailCluster[] = [];
+  for (const cluster of ranked) {
+    const price = cluster.representative.price;
+    if (selected.some((existing) => Math.abs(existing.representative.price - price) < minimumGap)) continue;
+    selected.push(cluster);
+    if (selected.length === 4) break;
+  }
+  return selected;
+}
+
+function canonicalFallback(
+  centerMethod: PivotMethod,
+  center: PivotLevels,
+  keys: readonly HybridPivotRailKey[],
+): PhysicalRailCluster[] {
+  return keys.flatMap((sourceLevel) => {
+    const price = railPrice(center, sourceLevel);
+    if (price === undefined) return [];
+    const stat: PivotHybridCandidateStat = {
+      method: centerMethod,
+      sourceLevel,
+      touchEpisodes: 0,
+      wickRejections: 0,
+      holds: 0,
+      falseBreaks: 0,
+      score: 0,
+    };
+    const candidate: CurrentCandidate = { method: centerMethod, sourceLevel, price, stat };
+    return [{ anchorPrice: price, representative: candidate, members: [candidate] }];
+  });
+}
+
+function provenance(cluster: PhysicalRailCluster, includeStats: boolean): readonly PivotHybridProvenance[] {
+  return [...cluster.members]
+    .sort(candidateRank)
+    .map((member) => ({
+      method: member.method,
+      sourceLevel: member.sourceLevel,
+      price: member.price,
+      ...(includeStats ? { stat: member.stat } : {}),
+    }));
+}
+
+function assignSide(
+  levels: PivotLevels,
+  finalKeys: readonly HybridPivotRailKey[],
+  clusters: readonly PhysicalRailCluster[],
+  support: boolean,
+  sourceByLevel: Partial<Record<PivotLevelKey, PivotMethod>>,
+  sourceLevelByLevel: Partial<Record<HybridPivotRailKey, HybridPivotRailKey>>,
+  provenanceByLevel: Partial<Record<HybridPivotRailKey, readonly PivotHybridProvenance[]>>,
+  statsByLevel: Partial<Record<HybridPivotRailKey, PivotHybridCandidateStat>>,
+  includeStats: boolean,
+): void {
+  const ordered = [...clusters].sort((left, right) => support
+    ? right.representative.price - left.representative.price
+    : left.representative.price - right.representative.price);
+
+  ordered.slice(0, finalKeys.length).forEach((cluster, index) => {
+    const finalKey = finalKeys[index];
+    const representative = cluster.representative;
+    levels[finalKey] = representative.price;
+    sourceByLevel[finalKey] = representative.method;
+    sourceLevelByLevel[finalKey] = representative.sourceLevel;
+    provenanceByLevel[finalKey] = provenance(cluster, includeStats);
+    if (includeStats) statsByLevel[finalKey] = representative.stat;
+  });
 }
 
 /**
  * Experimental composite Pivot selector.
  *
- * It does not invent a sixth Pivot formula. Each rail is still calculated by
- * one of the five canonical methods, but the source method may differ by rail
- * based only on completed historical sessions. P stays owned by centerMethod
- * so the composite ladder has one stable anchor.
+ * The selector never invents a sixth formula. It scores canonical source
+ * rails, deduplicates sources that resolve to the same (or nearly the same)
+ * physical price, then ranks distinct price rails. Final S1/S2/... and
+ * R1/R2/... labels describe distance from one stable P anchor; provenance
+ * keeps the original method + source-slot identities visible.
  */
 export function selectHybridDailyPivot(
   currentReference: DailyBar,
@@ -282,24 +364,21 @@ export function selectHybridDailyPivot(
   const minimumTouchEpisodes = options.minimumTouchEpisodes ?? 3;
   const touchToleranceTicks = options.touchToleranceTicks ?? 5;
   const minimumWickFraction = options.minimumWickFraction ?? 0.25;
+  const dedupeToleranceTicks = options.dedupeToleranceTicks ?? 2;
   const minimumRailGapTicks = options.minimumRailGapTicks ?? 2;
+
   if (!Number.isInteger(minimumTrainingSessions) || minimumTrainingSessions < 0) throw new Error("Hybrid Pivot minimumTrainingSessions must be a non-negative integer");
   if (!Number.isInteger(minimumTouchEpisodes) || minimumTouchEpisodes < 0) throw new Error("Hybrid Pivot minimumTouchEpisodes must be a non-negative integer");
   if (!Number.isFinite(touchToleranceTicks) || touchToleranceTicks < 0) throw new Error("Hybrid Pivot touchToleranceTicks must be non-negative");
   if (!Number.isFinite(minimumWickFraction) || minimumWickFraction < 0 || minimumWickFraction > 1) throw new Error("Hybrid Pivot minimumWickFraction must be between 0 and 1");
+  if (!Number.isFinite(dedupeToleranceTicks) || dedupeToleranceTicks < 0) throw new Error("Hybrid Pivot dedupeToleranceTicks must be non-negative");
   if (!Number.isFinite(minimumRailGapTicks) || minimumRailGapTicks < 0) throw new Error("Hybrid Pivot minimumRailGapTicks must be non-negative");
 
   const sessions = eligibleSessions(trainingSessions, selectionTimeMs);
   const enoughTraining = sessions.length >= minimumTrainingSessions;
-  const stats = new Map<string, PivotHybridCandidateStat>();
-  for (const method of methods) {
-    for (const level of [...SUPPORT_KEYS, ...RESISTANCE_KEYS]) {
-      const stat = scoreCandidate(method, level, sessions, tickSize, touchToleranceTicks, minimumWickFraction);
-      stats.set(`${method}:${level}`, stat);
-    }
-  }
-
   const currentByMethod = new Map<PivotMethod, PivotLevels>();
+  const stats = new Map<string, PivotHybridCandidateStat>();
+
   for (const method of methods) {
     currentByMethod.set(method, calculateDailyPivot(
       method,
@@ -308,53 +387,88 @@ export function selectHybridDailyPivot(
       currentReference.low,
       currentReference.close,
     ));
+    for (const sourceLevel of [...SUPPORT_KEYS, ...RESISTANCE_KEYS]) {
+      stats.set(
+        `${method}:${sourceLevel}`,
+        scoreCandidate(method, sourceLevel, sessions, tickSize, touchToleranceTicks, minimumWickFraction),
+      );
+    }
   }
+
   const center = currentByMethod.get(centerMethod)!;
-  const levels: PivotLevels = { p: center.p, r1: center.r1, s1: center.s1 };
-  const sourceByLevel: Partial<Record<PivotLevelKey, PivotMethod>> = { p: centerMethod };
-  const statsByLevel: Partial<Record<HybridPivotRailKey, PivotHybridCandidateStat>> = {};
+  const currentCandidates = (sourceKeys: readonly HybridPivotRailKey[], support: boolean): CurrentCandidate[] => {
+    if (!enoughTraining) return [];
+    return methods.flatMap((method) => sourceKeys.flatMap((sourceLevel) => {
+      const stat = stats.get(`${method}:${sourceLevel}`)!;
+      if (stat.touchEpisodes < minimumTouchEpisodes) return [];
+      const price = railPrice(currentByMethod.get(method)!, sourceLevel);
+      if (price === undefined) return [];
+      if (support ? price >= center.p : price <= center.p) return [];
+      return [{ method, sourceLevel, price, stat }];
+    }));
+  };
+
+  const dedupeTolerance = tickSize * dedupeToleranceTicks;
   const minimumGap = tickSize * minimumRailGapTicks;
+  const supportSelected = selectDistinctClusters(
+    clusterPhysicalRails(currentCandidates(SUPPORT_KEYS, true), dedupeTolerance),
+    minimumGap,
+  );
+  const resistanceSelected = selectDistinctClusters(
+    clusterPhysicalRails(currentCandidates(RESISTANCE_KEYS, false), dedupeTolerance),
+    minimumGap,
+  );
 
-  let previousSupport = center.p;
-  for (const level of SUPPORT_KEYS) {
-    const selected = selectRail(
-      level,
-      previousSupport,
-      true,
-      currentByMethod,
-      rankedCandidates(level, methods, stats, minimumTouchEpisodes, enoughTraining),
-      centerMethod,
-      minimumGap,
-    );
-    if (!selected) continue;
-    levels[level] = selected.price;
-    sourceByLevel[level] = selected.method;
-    if (selected.stat) statsByLevel[level] = selected.stat;
-    previousSupport = selected.price;
-  }
+  const finalSupports = supportSelected.length > 0
+    ? supportSelected
+    : canonicalFallback(centerMethod, center, SUPPORT_KEYS);
+  const finalResistances = resistanceSelected.length > 0
+    ? resistanceSelected
+    : canonicalFallback(centerMethod, center, RESISTANCE_KEYS);
 
-  let previousResistance = center.p;
-  for (const level of RESISTANCE_KEYS) {
-    const selected = selectRail(
-      level,
-      previousResistance,
-      false,
-      currentByMethod,
-      rankedCandidates(level, methods, stats, minimumTouchEpisodes, enoughTraining),
-      centerMethod,
-      minimumGap,
-    );
-    if (!selected) continue;
-    levels[level] = selected.price;
-    sourceByLevel[level] = selected.method;
-    if (selected.stat) statsByLevel[level] = selected.stat;
-    previousResistance = selected.price;
-  }
+  const nearestSupport = [...finalSupports].sort((left, right) => right.representative.price - left.representative.price)[0];
+  const nearestResistance = [...finalResistances].sort((left, right) => left.representative.price - right.representative.price)[0];
+  if (!nearestSupport || !nearestResistance) throw new Error("Hybrid Pivot center method must define S1 and R1");
+
+  const levels: PivotLevels = {
+    p: center.p,
+    s1: nearestSupport.representative.price,
+    r1: nearestResistance.representative.price,
+  };
+  const sourceByLevel: Partial<Record<PivotLevelKey, PivotMethod>> = { p: centerMethod };
+  const sourceLevelByLevel: Partial<Record<HybridPivotRailKey, HybridPivotRailKey>> = {};
+  const provenanceByLevel: Partial<Record<HybridPivotRailKey, readonly PivotHybridProvenance[]>> = {};
+  const statsByLevel: Partial<Record<HybridPivotRailKey, PivotHybridCandidateStat>> = {};
+
+  assignSide(
+    levels,
+    SUPPORT_KEYS,
+    finalSupports,
+    true,
+    sourceByLevel,
+    sourceLevelByLevel,
+    provenanceByLevel,
+    statsByLevel,
+    supportSelected.length > 0,
+  );
+  assignSide(
+    levels,
+    RESISTANCE_KEYS,
+    finalResistances,
+    false,
+    sourceByLevel,
+    sourceLevelByLevel,
+    provenanceByLevel,
+    statsByLevel,
+    resistanceSelected.length > 0,
+  );
 
   return {
     levels,
     centerMethod,
     sourceByLevel,
+    sourceLevelByLevel,
+    provenanceByLevel,
     statsByLevel,
     eligibleTrainingSessions: sessions.length,
     selectionTimeMs,
