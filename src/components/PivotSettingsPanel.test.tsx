@@ -26,14 +26,15 @@ describe("PivotSettingsPanel", () => {
 
   it("disables outer rails that DeMark does not define", () => {
     render(<PivotSettingsPanel settings={{ ...DEFAULT_PIVOT_SETTINGS, method: "demark" }} onChange={vi.fn()} />);
-    expect(screen.getByLabelText("Màu Kháng cự tiếp theo")).toBeDisabled();
-    expect(screen.getByLabelText("Màu Hỗ trợ tiếp theo")).toBeDisabled();
-    expect(screen.getByText("Kháng cự gần").closest("label")?.querySelector("input[type=checkbox]")).not.toBeDisabled();
+    expect((screen.getByLabelText("Màu Kháng cự tiếp theo") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Màu Hỗ trợ tiếp theo") as HTMLInputElement).disabled).toBe(true);
+    const r1Toggle = screen.getByText("Kháng cự gần").closest("label")?.querySelector("input[type=checkbox]") as HTMLInputElement | null;
+    expect(r1Toggle?.disabled).toBe(false);
   });
 
   it("makes R4/S4 available for Camarilla", () => {
     render(<PivotSettingsPanel settings={{ ...DEFAULT_PIVOT_SETTINGS, method: "camarilla" }} onChange={vi.fn()} />);
-    expect(screen.getByLabelText("Màu Kháng cự cực xa")).not.toBeDisabled();
-    expect(screen.getByLabelText("Màu Hỗ trợ cực xa")).not.toBeDisabled();
+    expect((screen.getByLabelText("Màu Kháng cự cực xa") as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Màu Hỗ trợ cực xa") as HTMLInputElement).disabled).toBe(false);
   });
 });
