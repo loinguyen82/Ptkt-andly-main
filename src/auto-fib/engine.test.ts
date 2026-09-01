@@ -66,7 +66,7 @@ describe("Auto Fib engine state contract", () => {
 
   it("reformats display levels when instrument tick size changes", () => {
     const first = autoFibEngine.evaluate(request).snapshot;
-    const second = autoFibEngine.evaluate({ ...request, instrument: { ...request.instrument, tickSize: 0.3 } }, first).snapshot;
+    const second = autoFibEngine.evaluate({ ...request, instrument: { ...request.instrument, tickSize: 0.7 } }, first).snapshot;
     expect(second?.snapshotId).not.toBe(first?.snapshotId);
     expect(second?.levels.map((level) => level.displayPrice)).not.toEqual(first?.levels.map((level) => level.displayPrice));
   });
@@ -102,12 +102,19 @@ describe("Auto Fib engine state contract", () => {
 
   it("changes snapshot identity when an anchor price is revised at the same index", () => {
     const first = autoFibEngine.evaluate(request).snapshot;
-    const revisedCandles = candles.map((entry, index) => index === 9 ? { ...entry, low: 2 } : entry);
+    const startIndex = first?.start.index;
+    const startKind = first?.start.kind;
+    const revisedCandles = candles.map((entry, index) => {
+      if (index !== startIndex) return entry;
+      return startKind === "low"
+        ? { ...entry, low: entry.low - 1 }
+        : { ...entry, high: entry.high + 1 };
+    });
     const revised = autoFibEngine.evaluate({ ...request, candles: revisedCandles }, first).snapshot;
 
     expect(revised?.start.index).toBe(first?.start.index);
     expect(revised?.end.index).toBe(first?.end.index);
-    expect(revised?.end.price).not.toBe(first?.end.price);
+    expect(revised?.start.price).not.toBe(first?.start.price);
     expect(revised?.snapshotId).not.toBe(first?.snapshotId);
   });
 
