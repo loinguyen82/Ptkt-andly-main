@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BinanceFuturesKline } from "@/api/binanceFutures";
 import type { AutoFibSnapshot } from "@/auto-fib";
-import { inferPrimaryFibCutoff, otherTimeframeFibSnapshotSources } from "./mtfFibConfluence";
+import { evaluateMtfFibSnapshot, inferPrimaryFibCutoff, otherTimeframeFibSnapshotSources } from "./mtfFibConfluence";
 
 const snapshot = (timeframe: string): AutoFibSnapshot => ({
   snapshotId: `fib:${timeframe}`,
@@ -34,6 +34,27 @@ const closed = (closeTime: number): BinanceFuturesKline => ({
   isClosed: true,
 });
 
+function structuralSeries(): BinanceFuturesKline[] {
+  const hour = 60 * 60 * 1_000;
+  return Array.from({ length: 70 }, (_, index) => {
+    const center = index <= 20
+      ? 120 - index
+      : index <= 40
+        ? 100 + (index - 20) * 2.5
+        : 150 - (index - 40);
+    return {
+      openTime: index * hour,
+      closeTime: (index + 1) * hour - 1,
+      open: center,
+      high: center + 1,
+      low: center - 1,
+      close: center,
+      volume: 1,
+      isClosed: true,
+    };
+  });
+}
+
 describe("MTF Fib confluence sources", () => {
   it("does not allow the primary Fib snapshot to reinforce itself", () => {
     expect(otherTimeframeFibSnapshotSources(snapshot("4H"), "4H")).toEqual([]);
@@ -58,5 +79,19 @@ describe("MTF Fib confluence sources", () => {
     const sundayClose = Date.UTC(2026, 7, 30, 23, 59, 59, 999);
     expect(inferPrimaryFibCutoff("1W", [{ timeframe: "1D", candles: [closed(sundayClose)] }]))
       .toBe(sundayClose);
+  });
+
+  it("propagates the selected analysis type into secondary-timeframe Auto Fib", () => {
+    const candles = structuralSeries();
+    const series = { timeframe: "1H" as const, candles };
+    const instrument = { symbol: "BTCUSDT", tickSize: 0.1, displayDecimals: 1 };
+    const cutoff = candles.at(-1)!.closeTime;
+
+    const enhanced = evaluateMtfFibSnapshot(instrument, series, cutoff, "wick", "enhanced");
+    const original = evaluateMtfFibSnapshot(instrument, series, cutoff, "wick", "original");
+
+    expect(enhanced?.profile.analysisType).toBe("enhanced");
+    expect(original?.profile.analysisType).toBe("original");
+    expect(enhanced?.snapshotId).not.toBe(original?.snapshotId);
   });
 });

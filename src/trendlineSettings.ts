@@ -1,4 +1,7 @@
+export type TrendAnalysisType = "enhanced" | "standard" | "original";
+
 export interface TrendlineUiSettings {
+  analysisType: TrendAnalysisType;
   drawingInput: "WICK" | "BODY";
   qualityMode: "MOST_RELEVANT" | "MORE_LINES" | "ALL";
   minimumScore: number;
@@ -8,6 +11,7 @@ export interface TrendlineUiSettings {
   pulseEnabled: boolean;
 }
 export const DEFAULT_TRENDLINE_UI_SETTINGS: TrendlineUiSettings = {
+  analysisType: "standard",
   drawingInput: "WICK",
   qualityMode: "MOST_RELEVANT",
   minimumScore: 60,
@@ -40,6 +44,9 @@ function boundedNumber(value: unknown, fallback: number, minimum: number, maximu
  */
 export function normalizeTrendlineUiSettings(value: unknown): TrendlineUiSettings {
   const candidate = recordValue(value);
+  const analysisType = candidate.analysisType === "enhanced" || candidate.analysisType === "original" || candidate.analysisType === "standard"
+    ? candidate.analysisType
+    : DEFAULT_TRENDLINE_UI_SETTINGS.analysisType;
   const drawingInput = candidate.drawingInput === "BODY" || candidate.drawingInput === "WICK"
     ? candidate.drawingInput
     : DEFAULT_TRENDLINE_UI_SETTINGS.drawingInput;
@@ -48,6 +55,7 @@ export function normalizeTrendlineUiSettings(value: unknown): TrendlineUiSetting
     : DEFAULT_TRENDLINE_UI_SETTINGS.qualityMode;
 
   return {
+    analysisType,
     drawingInput,
     qualityMode,
     minimumScore: Math.round(boundedNumber(candidate.minimumScore, DEFAULT_TRENDLINE_UI_SETTINGS.minimumScore, 0, 100)),

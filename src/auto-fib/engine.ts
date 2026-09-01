@@ -152,10 +152,11 @@ export const autoFibEngine: AutoFibEngine = {
       }
     }
 
-    const selectedMove = selectLatestCompletedMove(
-      normalizedMoves,
-      request.structuralProfile.candleDistance * 2,
-    );
+    // The structural detector and alternating chain already enforce the
+    // configured candle distance. Do not apply a second 2x distance gate here;
+    // that would discard valid completed swings and make Auto Fib trail older
+    // structure instead of selecting the latest completed move.
+    const selectedMove = selectLatestCompletedMove(normalizedMoves);
     const previousCompatible = previous?.symbol === request.instrument.symbol
       && previous.timeframe === request.timeframe
       ? previous
