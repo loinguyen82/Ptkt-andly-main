@@ -11,17 +11,20 @@ function unavailable(reason: string, metrics: CompletionResult["metrics"]): Comp
   return { completed: false, reason, metrics };
 }
 
-export const nextOppositeStructuralPoint: CompletionPolicy = {
-  id: "next-opposite-structural-point",
+export const endStructuralPointConfirmed: CompletionPolicy = {
+  id: "end-structural-point-confirmed",
   evaluate({ candidateInterval, candles }) {
     const confirmedAtIndex = candidateInterval.completedAtIndex;
-    const completed = confirmedAtIndex > candidateInterval.structuralEndIndex
+    const completed = confirmedAtIndex >= candidateInterval.structuralEndIndex
       && confirmedAtIndex < candles.length;
     return completed
-      ? { completed: true, confirmedAtIndex, terminalExtremeIndex: candidateInterval.structuralEndIndex, reason: "opposite structural point confirmed", metrics: {} }
-      : unavailable("awaiting opposite structural point", {});
+      ? { completed: true, confirmedAtIndex, terminalExtremeIndex: candidateInterval.structuralEndIndex, reason: "structural end confirmed", metrics: {} }
+      : unavailable("awaiting structural end confirmation", {});
   },
 };
+
+/** @deprecated Use endStructuralPointConfirmed. Kept for runtime compatibility. */
+export const nextOppositeStructuralPoint = endStructuralPointConfirmed;
 
 export function rightBars(requiredBars: number): CompletionPolicy {
   assertNonNegativeInteger(requiredBars, "requiredBars");
@@ -135,7 +138,7 @@ export function priceDeviation(ratio: number): CompletionPolicy {
 
 /** Completes on the earliest successful member policy. */
 export function hybrid(...members: readonly CompletionPolicy[]): CompletionPolicy {
-  const policies = members.length > 0 ? [...members] : [nextOppositeStructuralPoint];
+  const policies = members.length > 0 ? [...members] : [endStructuralPointConfirmed];
   return {
     id: `hybrid-${policies.map((policy) => policy.id).join("+")}`,
     evaluate(context: CompletionContext) {
