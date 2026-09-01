@@ -76,4 +76,22 @@ describe("pivot trade replay - additional Binance XAUUSDT fixtures", () => {
     expect(result.timeToFailureMs).toBeNull();
     expect(result.timeToReclaimMs).toBe(74_214);
   });
+
+  it("classifies the shared Classic S2 / Fibonacci S3 rail as a break on its first true touch", () => {
+    const level = 4369.78;
+    const result = replayPivotLevel([
+      { timeMs: 1_788_265_954_588, price: 4369.80 },
+      { timeMs: 1_788_265_954_588, price: 4369.77 },
+      { timeMs: 1_788_265_954_593, price: 4369.79 },
+      { timeMs: 1_788_266_066_966, price: 4369.66 },
+      { timeMs: 1_788_266_099_522, price: 4364.79 },
+      { timeMs: 1_788_266_099_522, price: 4364.78 },
+    ], level, "support", XAU_TICK_SIZE, XAU_FIVE_POINT_MOVE);
+
+    expect(result.outcome).toBe("break");
+    expect(result.firstTouchTimeMs).toBe(1_788_265_954_588);
+    expect(result.firstTouchPrice).toBe(4369.77);
+    expect(result.timeToReclaimMs).toBeNull();
+    expect(result.timeToFailureMs).toBe(144_934);
+  });
 });
