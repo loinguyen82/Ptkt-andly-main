@@ -258,15 +258,15 @@ export default function TradingDashboard() {
     instrument: { symbol: selectedContract.apiSymbol, tickSize: selectedContract.tickSize, displayDecimals: selectedContract.pricePrecision },
     timeframe,
     candles: klines.map((candle) => ({ time: candle.openTime, open: candle.open, high: candle.high, low: candle.low, close: candle.close, isClosed: candle.isClosed === true })),
-    profile: defaultProfile(),
-    structuralProfile: defaultStructuralProfile("standard", timeframe),
+    profile: defaultProfile(trendlineSettings.analysisType),
+    structuralProfile: defaultStructuralProfile(trendlineSettings.analysisType, timeframe),
     input: fibInput,
     inputDetectionMode: "source-native",
     orientation: "endpoint-zero",
     completionPolicy: nextOppositeStructuralPoint,
     currentBarPolicy: "closed-bars-only",
     ratios: DEFAULT_FIB_RATIOS,
-  }, autoFibSnapshot), [fibInput, klines, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe, autoFibSnapshot]);
+  }, autoFibSnapshot), [fibInput, klines, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe, autoFibSnapshot, trendlineSettings.analysisType]);
   const activeAutoFibSnapshot = evaluatedAutoFib.snapshot;
   const ichimokuLevels = useMemo(() => {
     if (!ichimokuSnapshot) return [];
@@ -300,8 +300,9 @@ export default function TradingDashboard() {
       },
       series,
       fibInput,
+      trendlineSettings.analysisType,
     );
-  }, [fibInput, mtfMarket.higher, mtfMarket.lower, mtfMarketReady, mtfTimeframes.higher, mtfTimeframes.lower, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe]);
+  }, [fibInput, mtfMarket.higher, mtfMarket.lower, mtfMarketReady, mtfTimeframes.higher, mtfTimeframes.lower, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe, trendlineSettings.analysisType]);
   const fibPolicySources = useMemo(
     () => [...trendlineAnalysis.pivotSources, ...trendlineAnalysis.ichimokuSources, ...otherTimeframeFibSources],
     [otherTimeframeFibSources, trendlineAnalysis.ichimokuSources, trendlineAnalysis.pivotSources],
