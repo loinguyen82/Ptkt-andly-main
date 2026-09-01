@@ -5,6 +5,7 @@ import {
   defaultStructuralProfile,
   DEFAULT_FIB_RATIOS,
   nextOppositeStructuralPoint,
+  type AnalysisType,
   type AutoFibSnapshot,
   type PriceInput,
 } from "@/auto-fib";
@@ -64,11 +65,12 @@ export function inferPrimaryFibCutoff(
   return boundaryExclusive - 1;
 }
 
-function evaluateMtfFibSnapshot(
+export function evaluateMtfFibSnapshot(
   instrument: MtfFibInstrument,
   series: MtfFibSeries,
   asOfCloseTime: number,
   input: PriceInput,
+  analysisType: AnalysisType = "standard",
 ): AutoFibSnapshot | null {
   const eligibleCandles = series.candles.filter(
     (candle) => candle.isClosed === true && candle.closeTime <= asOfCloseTime,
@@ -85,8 +87,8 @@ function evaluateMtfFibSnapshot(
       close: candle.close,
       isClosed: true,
     })),
-    profile: defaultProfile(),
-    structuralProfile: defaultStructuralProfile("standard", series.timeframe),
+    profile: defaultProfile(analysisType),
+    structuralProfile: defaultStructuralProfile(analysisType, series.timeframe),
     input,
     inputDetectionMode: "source-native",
     orientation: "endpoint-zero",
@@ -107,12 +109,13 @@ export function buildOtherTimeframeFibConfluenceSources(
   instrument: MtfFibInstrument,
   series: readonly MtfFibSeries[],
   input: PriceInput = "wick",
+  analysisType: AnalysisType = "standard",
 ): ConfluenceSourceLevel[] {
   const asOfCloseTime = inferPrimaryFibCutoff(primaryTimeframe, series);
   if (asOfCloseTime === undefined) return [];
   return series.flatMap((item) => {
     if (item.timeframe === primaryTimeframe) return [];
-    const snapshot = evaluateMtfFibSnapshot(instrument, item, asOfCloseTime, input);
+    const snapshot = evaluateMtfFibSnapshot(instrument, item, asOfCloseTime, input, analysisType);
     return otherTimeframeFibSnapshotSources(snapshot, primaryTimeframe);
   });
 }
