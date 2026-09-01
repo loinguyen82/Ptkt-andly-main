@@ -70,15 +70,21 @@ function supportPrices() {
   };
 }
 
-describe("hybrid Pivot rail selection", () => {
-  it("can mix Classic S1, Camarilla S2 and Fibonacci S3 while keeping one ordered ladder", () => {
+function sourceIds(result: ReturnType<typeof selectHybridDailyPivot>, level: "s1" | "s2" | "s3" | "s4") {
+  return (result.provenanceByLevel[level] ?? []).map((source) => `${source.method}:${source.sourceLevel}`);
+}
+
+describe("hybrid Pivot physical-price selection", () => {
+  it("mixes distinct rails while deduplicating formula-equivalent Classic S2 and Fibonacci S3", () => {
     const prices = supportPrices();
+    expect(prices.classic.s2).toBeCloseTo(prices.fibonacci.s3!, 12);
+
     const sessions = [2, 3, 4].map((day) => trainingSession(day, [
       supportRejection(prices.classic.s1, day * DAY + 100),
       neutralCandle(108, day * DAY + 200),
       supportRejection(prices.camarilla.s2!, day * DAY + 300),
       neutralCandle(108, day * DAY + 400),
-      supportRejection(prices.fibonacci.s3!, day * DAY + 500),
+      supportRejection(prices.classic.s2!, day * DAY + 500),
     ]));
     const currentReference = dailyBar(5);
 
@@ -86,14 +92,44 @@ describe("hybrid Pivot rail selection", () => {
       minimumTrainingSessions: 3,
       minimumTouchEpisodes: 2,
       touchToleranceTicks: 1,
+      dedupeToleranceTicks: 1,
     });
 
     expect(result.sourceByLevel.s1).toBe("classic");
+    expect(result.sourceLevelByLevel.s1).toBe("s1");
     expect(result.sourceByLevel.s2).toBe("camarilla");
-    expect(result.sourceByLevel.s3).toBe("fibonacci");
+    expect(result.sourceLevelByLevel.s2).toBe("s2");
     expect(result.levels.s1).toBeGreaterThan(result.levels.s2!);
     expect(result.levels.s2!).toBeGreaterThan(result.levels.s3!);
+
+    expect(sourceIds(result, "s3")).toContain("classic:s2");
+    expect(sourceIds(result, "s3")).toContain("fibonacci:s3");
+    expect(result.provenanceByLevel.s3).toHaveLength(2);
+    expect(result.statsByLevel.s3?.touchEpisodes).toBe(3);
     expect(result.sourceByLevel.p).toBe("classic");
+  });
+
+  it("clusters near-identical physical rails instead of displaying both", () => {
+    const prices = supportPrices();
+    expect(Math.abs(prices.camarilla.s1 - prices.fibonacci.s2!)).toBeLessThan(TICK_SIZE * 2);
+
+    const sessions = [2, 3, 4].map((day) => trainingSession(day, [
+      supportRejection(prices.camarilla.s1, day * DAY + 100),
+      neutralCandle(108, day * DAY + 200),
+      supportRejection(prices.fibonacci.s2!, day * DAY + 300),
+    ]));
+    const currentReference = dailyBar(5);
+    const result = selectHybridDailyPivot(currentReference, sessions, TICK_SIZE, currentReference.endTimeMs!, {
+      minimumTrainingSessions: 3,
+      minimumTouchEpisodes: 2,
+      touchToleranceTicks: 1,
+      dedupeToleranceTicks: 2,
+      minimumRailGapTicks: 2,
+    });
+
+    expect(sourceIds(result, "s1")).toContain("camarilla:s1");
+    expect(sourceIds(result, "s1")).toContain("fibonacci:s2");
+    expect(result.levels.s2).toBeUndefined();
   });
 
   it("ignores a future session even when it would otherwise dominate the score", () => {
@@ -118,28 +154,7 @@ describe("hybrid Pivot rail selection", () => {
 
     expect(result.eligibleTrainingSessions).toBe(3);
     expect(result.sourceByLevel.s1).toBe("classic");
-  });
-
-  it("rejects a statistically preferred rail when it would collapse the S1-S2 ordering gap", () => {
-    const prices = supportPrices();
-    // Camarilla S1 and Fibonacci S2 are only ~1.3 ticks apart for this fixture.
-    // With a 2-tick minimum gap, the best S2 candidate must be rejected.
-    const sessions = [2, 3, 4].map((day) => trainingSession(day, [
-      supportRejection(prices.camarilla.s1, day * DAY + 100),
-      neutralCandle(108, day * DAY + 200),
-      supportRejection(prices.fibonacci.s2!, day * DAY + 300),
-    ]));
-    const currentReference = dailyBar(5);
-    const result = selectHybridDailyPivot(currentReference, sessions, TICK_SIZE, currentReference.endTimeMs!, {
-      minimumTrainingSessions: 3,
-      minimumTouchEpisodes: 2,
-      touchToleranceTicks: 1,
-      minimumRailGapTicks: 2,
-    });
-
-    expect(result.sourceByLevel.s1).toBe("camarilla");
-    expect(result.sourceByLevel.s2).not.toBe("fibonacci");
-    expect(result.levels.s1 - result.levels.s2!).toBeGreaterThanOrEqual(TICK_SIZE * 2);
+    expect(sourceIds(result, "s1")).not.toContain("woodie:s1");
   });
 
   it("falls back to the Classic bundle when there is not enough completed training history", () => {
@@ -160,7 +175,9 @@ describe("hybrid Pivot rail selection", () => {
     expect(result.levels.r4).toBeUndefined();
     expect(result.levels.s4).toBeUndefined();
     expect(result.sourceByLevel.s1).toBe("classic");
-    expect(result.sourceByLevel.r1).toBe("classic");
+    expect(result.sourceLevelByLevel.s1).toBe("s1");
+    expect(result.provenanceByLevel.s1?.[0]).toMatchObject({ method: "classic", sourceLevel: "s1" });
+    expect(result.statsByLevel.s1).toBeUndefined();
   });
 
   it("does not count open intraday candles as evidence", () => {
@@ -178,5 +195,6 @@ describe("hybrid Pivot rail selection", () => {
 
     expect(result.sourceByLevel.s1).toBe("classic");
     expect(result.statsByLevel.s1?.touchEpisodes).toBe(3);
+    expect(sourceIds(result, "s1")).not.toContain("woodie:s1");
   });
 });
