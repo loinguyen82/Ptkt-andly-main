@@ -58,7 +58,7 @@ describe("pivot calculators", () => {
     expect(up.s2).toBeUndefined();
 
     const down = calculateDeMarkDailyPivot(108, 110, 100, 106);
-    expect(down).toEqual({ p: 103, r1: 106, s1: 96 });
+    expect(down).toEqual({ p: 104, r1: 108, s1: 98 });
 
     const flat = calculateDeMarkDailyPivot(106, 110, 100, 106);
     expect(flat).toEqual({ p: 105.5, r1: 111, s1: 101 });
