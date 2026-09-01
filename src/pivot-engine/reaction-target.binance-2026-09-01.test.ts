@@ -10,27 +10,33 @@ const FIFTEEN_MINUTES = 15 * ONE_MINUTE;
 describe("real Binance pivot reaction fixtures — 2026-09-01", () => {
   it("classifies BTCUSDT Fibonacci R1 as PASS for the 500-point rule", () => {
     // Previous completed daily: H=79228.50 L=77350.70 C=78549.60.
-    // Fib R1 = P + 0.382*range = 79093.58626666667.
-    // aggTrades first prints >= the level at 1788241127118 (79093.60).
-    const level = 79_093.58626666667;
+    // aggTrades first print >= Fib R1 is 79093.60 at 1788241127118.
+    const previousHigh = 79_228.5;
+    const previousLow = 77_350.7;
+    const previousClose = 78_549.6;
+    const pivot = (previousHigh + previousLow + previousClose) / 3;
+    const level = pivot + (previousHigh - previousLow) * 0.382;
+
     const result = evaluatePivotReactionTargetFromClosedCandles([
       { timeMs: 1_788_241_500_000, high: 79_196.0, low: 79_050.0 },
-      { timeMs: 1_788_242_400_000, high: 79_115.9, low: 78_922.6 },
-      { timeMs: 1_788_243_300_000, high: 79_006.2, low: 78_784.3 },
-      { timeMs: 1_788_244_200_000, high: 78_939.2, low: 78_767.0 },
-      { timeMs: 1_788_245_100_000, high: 78_916.3, low: 78_705.8 },
-      { timeMs: 1_788_246_000_000, high: 78_824.6, low: 78_663.7 },
-      { timeMs: 1_788_246_900_000, high: 78_810.0, low: 78_571.0 },
+      { timeMs: 1_788_242_400_000, high: 79_149.8, low: 78_922.6 },
+      { timeMs: 1_788_243_300_000, high: 79_000.0, low: 78_784.3 },
+      { timeMs: 1_788_244_200_000, high: 78_912.4, low: 78_826.5 },
+      { timeMs: 1_788_245_100_000, high: 78_850.0, low: 78_705.8 },
+      { timeMs: 1_788_246_000_000, high: 78_774.5, low: 78_673.5 },
+      { timeMs: 1_788_246_900_000, high: 78_758.4, low: 78_666.8 },
+      { timeMs: 1_788_247_800_000, high: 78_758.4, low: 78_467.6 },
     ], level, "resistance", 1_788_241_127_118, getDefaultPivotReactionTargetPrice("BTCUSDT"), FIFTEEN_MINUTES);
 
     expect(result.success).toBe(true);
     expect(result.targetPrice).toBeCloseTo(level - 500, 8);
     expect(result.maxReactionPrice).toBeGreaterThanOrEqual(500);
+    expect(result.confirmedAtTimeMs).toBe(1_788_248_700_000);
   });
 
   it("classifies the shared XAUUSDT Classic S2 / Fibonacci S3 physical rail as PASS", () => {
     // Classic S2 and Fibonacci S3 are exactly the same physical rail: 4369.78.
-    // aggTrades cross it during the 1788265954xxx sell burst.
+    // aggTrades cross it at 1788265954588 in the 4369.80 -> 4369.77 burst.
     // The touch minute is excluded; later 1m high 4375.77 gives +5.99.
     const level = 4_369.78;
     const result = evaluatePivotReactionTargetFromClosedCandles([
