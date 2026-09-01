@@ -7,3 +7,4 @@ export * from "./chart-adapter";
 export * from "./binance-daily-adapter";
 export * from "./trade-replay";
 export * from "./binance-trade-replay";
+export * from "./reaction-target";
