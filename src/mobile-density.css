@@ -1,0 +1,91 @@
+/* Mobile-only density pass.
+ * Keeps desktop untouched and changes presentation only; engine/output data stay identical.
+ */
+@media (max-width: 767px) {
+  /* Bottom navigation: preserve safe-area behavior while reclaiming vertical space. */
+  .ui-app-shell {
+    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom) + 0.5rem);
+  }
+
+  .ui-bottom-nav-enter > div:first-child {
+    height: 3.75rem;
+  }
+
+  .ui-bottom-nav-enter [role="menu"] {
+    bottom: calc(3.75rem + env(safe-area-inset-bottom) + 0.5rem);
+  }
+
+  /* Header: keep identity/feed + market/price, move secondary stats out of the mobile viewport. */
+  .ui-header-motion > div:first-child {
+    height: 2.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .ui-header-motion > div:first-child > a {
+    gap: 0.5rem;
+  }
+
+  .ui-header-motion > div:first-child > a > span:first-child {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .ui-header-motion > div:first-child > a > span:last-child {
+    font-size: 0.8125rem;
+  }
+
+  .ui-header-motion > div:nth-child(2) {
+    column-gap: 0.5rem;
+    row-gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .ui-header-motion > div:nth-child(2) dl {
+    display: none;
+  }
+
+  .ui-header-motion > div:nth-child(2) p.ui-value-update {
+    font-size: 1.125rem;
+  }
+
+  .ui-header-motion > div:nth-child(3) {
+    padding: 0.25rem 0.75rem;
+  }
+
+  .ui-header-motion > div:nth-child(3) > p:last-child {
+    display: none;
+  }
+
+  /* Timeframes stay readable but stop consuming a full toolbar row worth of height. */
+  nav[aria-label="Chọn khung thời gian"] {
+    padding-inline: 0.25rem;
+  }
+
+  nav[aria-label="Chọn khung thời gian"] > div[role="group"] {
+    min-height: 3.25rem;
+    gap: 0;
+  }
+
+  nav[aria-label="Chọn khung thời gian"] > div[role="group"] > div:first-child {
+    width: 2rem;
+    font-size: 0.5rem;
+  }
+
+  nav[aria-label="Chọn khung thời gian"] button,
+  nav[aria-label="Chọn khung thời gian"] summary {
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+  }
+
+  /* The chart remains the dominant surface, but no longer forces 320px on short phones. */
+  .ui-chart-frame [role="region"][aria-label^="Biểu đồ nến"] {
+    height: clamp(18rem, 38svh, 26rem);
+  }
+
+  /* Workspace headers use one compact scan line before content. */
+  section[aria-label="Kế hoạch giao dịch"] > div:first-of-type,
+  #extra-tools > div:first-child {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+}
