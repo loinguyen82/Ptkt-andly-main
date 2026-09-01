@@ -7,10 +7,12 @@ import TrendlineSettingsPanel from "./TrendlineSettingsPanel";
 afterEach(cleanup);
 
 describe("TrendlineSettingsPanel", () => {
-  it("exposes the quality universe and near-touch threshold that affect rendering", () => {
+  it("exposes analysis type, quality universe and near-touch threshold", () => {
     const onChange = vi.fn();
     render(<TrendlineSettingsPanel settings={DEFAULT_TRENDLINE_UI_SETTINGS} onChange={onChange} onReset={vi.fn()} />);
 
+    fireEvent.change(screen.getByLabelText("Kiểu phân tích"), { target: { value: "enhanced" } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ analysisType: "enhanced" }));
     fireEvent.change(screen.getByLabelText("Nhóm chất lượng"), { target: { value: "ALL" } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ qualityMode: "ALL" }));
     fireEvent.change(screen.getByLabelText(/Báo giá đến gần/), { target: { value: "0.4" } });
