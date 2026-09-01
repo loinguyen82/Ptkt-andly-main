@@ -24,7 +24,7 @@ describe("pivot calculators", () => {
     const result = calculateFibonacciDailyPivot(110, 100, 106);
     expect(result.p).toBeCloseTo(105.33333333333333, 10);
     expect(result.r1).toBeCloseTo(109.15333333333333, 10);
-    expect(result.r2).toBeCloseTo(111.51333333333334, 10);
+    expect(result.r2).toBeCloseTo((110 + 100 + 106) / 3 + 10 * 0.618, 10);
     expect(result.r3).toBeCloseTo(115.33333333333333, 10);
     expect(result.s1).toBeCloseTo(101.51333333333334, 10);
     expect(result.s2).toBeCloseTo(99.15333333333334, 10);
