@@ -47,7 +47,8 @@ export function measureFibWickReactions(
   if (!Number.isFinite(minimumWickFraction) || minimumWickFraction < 0 || minimumWickFraction > 1) throw new Error("Fib minimumWickFraction must be between 0 and 1");
 
   const tolerance = tickSize * touchToleranceTicks;
-  const startIndex = Math.max(0, snapshot.end.confirmedAtIndex + 1);
+  const knownAtIndex = snapshot.completedAtIndex ?? snapshot.end.confirmedAtIndex;
+  const startIndex = Math.max(0, knownAtIndex + 1);
   return snapshot.levels
     .filter((level) => level.role === "retracement" && level.ratio > 0 && level.ratio < 1)
     .map((level) => {

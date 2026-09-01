@@ -21,6 +21,7 @@ const snapshot: AutoFibSnapshot = {
   calculatedAt: 2,
   sourceBarCutoffIndex: 7,
   completionPolicyId: "test",
+  completedAtIndex: 2,
 };
 
 const candle = (time: number, open: number, high: number, low: number, close: number, isClosed = true): Candle => ({
@@ -28,11 +29,11 @@ const candle = (time: number, open: number, high: number, low: number, close: nu
 });
 
 describe("Fib wick reaction metric", () => {
-  it("counts touch episodes after Fib confirmation and deduplicates consecutive touches", () => {
+  it("counts touch episodes after Fib completion and deduplicates consecutive touches", () => {
     const candles: Candle[] = [
       candle(0, 100, 110, 95, 105),
       candle(1, 180, 200, 175, 195),
-      // Confirmation candle touches the future level but must not count.
+      // Completion candle touches the future level but must not count.
       candle(2, 140, 145, 137.9, 144),
       // First episode: visible lower-wick rejection.
       candle(3, 145, 147, 137.9, 144),
@@ -52,6 +53,30 @@ describe("Fib wick reaction metric", () => {
       lastTouchedAt: 6,
       lastRejectedAt: 3,
     }]);
+  });
+
+  it("does not count reactions that happened before the completed swing was known", () => {
+    const delayedCompletion = { ...snapshot, completedAtIndex: 4 };
+    const candles: Candle[] = [
+      candle(0, 100, 110, 95, 105),
+      candle(1, 180, 200, 175, 195),
+      candle(2, 151, 155, 150, 154),
+      // B is already confirmed, but C has not confirmed the completed swing yet.
+      candle(3, 145, 147, 137.9, 144),
+      // C confirmation/completion bar also must not count.
+      candle(4, 145, 147, 137.9, 144),
+      candle(5, 151, 155, 150, 154),
+      // First reaction that is actually observable after completion.
+      candle(6, 145, 147, 137.9, 144),
+    ];
+
+    expect(measureFibWickReactions(delayedCompletion, candles, 0.1)[0]).toMatchObject({
+      touchEpisodes: 1,
+      wickRejections: 1,
+      rejectionRate: 1,
+      lastTouchedAt: 6,
+      lastRejectedAt: 6,
+    });
   });
 
   it("ignores unclosed candles", () => {

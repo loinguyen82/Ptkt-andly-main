@@ -53,6 +53,7 @@ function validateRequest(request: EvaluateAutoFibRequest, candles: readonly Eval
 function snapshotContentMatches(a: AutoFibSnapshot, b: AutoFibSnapshot, tickSize: number): boolean {
   return a.snapshotId === b.snapshotId
     && sameAnchorPair(a, b, tickSize)
+    && (a.completedAtIndex ?? a.end.confirmedAtIndex) === (b.completedAtIndex ?? b.end.confirmedAtIndex)
     && a.orientation === b.orientation
     && a.completionPolicyId === b.completionPolicyId
     && a.levels.length === b.levels.length
@@ -202,6 +203,7 @@ export const autoFibEngine: AutoFibEngine = {
       calculatedAt: candles.at(-1)?.time ?? 0,
       sourceBarCutoffIndex: candles.length - 1,
       completionPolicyId: request.completionPolicy.id,
+      completedAtIndex: selectedMove.interval.completedAtIndex,
     } satisfies AutoFibSnapshot;
     const anchorUnchanged = previousCompatible !== null
       && sameAnchorPair(anchorProbe, previousCompatible, request.instrument.tickSize);
