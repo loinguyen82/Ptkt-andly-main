@@ -140,6 +140,7 @@ export function evaluateLine(
   }
 
   for (let i = start; i <= end; i += 1) {
+    const candle = candles[i]!;
     const linePrice = linePrices[i]!;
     const highTouch = highTouches[i]!;
     const lowTouch = lowTouches[i]!;
@@ -160,11 +161,10 @@ export function evaluateLine(
       ? Boolean(flags.high2N[i] && highTouch)
       : Boolean(flags.low2N[i] && lowTouch);
     if (point) confirmationIndices.add(i);
-    // Keep formula deviation in the same Wick/Body domain used to build and
-    // touch the line. Raw wicks would make BODY lines look artificially far
-    // from price and distort their ranking.
-    const selected = resolvedBars[i]!;
-    const midpoint = (selected.upper + selected.lower) / 2;
+    // TrendSpider defines priceDev25/50/75 against the candle's raw
+    // (H + L) / 2. Drawing Input controls trendline geometry/touches; it does
+    // not change this explicitly documented scoring reference.
+    const midpoint = (candle.high + candle.low) / 2;
     const deviation = Math.abs(linePrice - midpoint) / Math.max(Math.abs(midpoint), Number.EPSILON);
     deviations.push(deviation);
 
