@@ -1,0 +1,36 @@
+name: Temporary regenerate npm audit lock
+
+on:
+  push:
+    branches:
+      - fix/npm-audit-browserslist-20260902
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: fix/npm-audit-browserslist-20260902
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Regenerate audited lockfile
+        run: npm audit fix --package-lock-only
+      - name: Confirm high-severity audit is clean
+        run: npm audit --audit-level=high
+      - name: Commit regenerated lockfile
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json already clean"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "fix: refresh audited npm lockfile"
+          git push origin HEAD:fix/npm-audit-browserslist-20260902
