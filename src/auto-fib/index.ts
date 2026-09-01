@@ -9,4 +9,4 @@ export * from "./interval-builder";
 export * from "./normalizer";
 export * from "./engine";
 export * from "./chart-adapter";
-export { nextOppositeStructuralPoint, rightBars, failureToExtend, priceDeviation, hybrid } from "./completion/policies";
+export { endStructuralPointConfirmed, nextOppositeStructuralPoint, rightBars, failureToExtend, priceDeviation, hybrid } from "./completion/policies";
