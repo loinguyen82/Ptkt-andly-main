@@ -59,4 +59,21 @@ describe("pivot trade replay - additional Binance XAUUSDT fixtures", () => {
     expect(result.timeToReclaimMs).toBeNull();
     expect(result.timeToFailureMs).toBe(35_625);
   });
+
+  it("classifies Woodie S2 as an independent rejection before the lower shared rail is touched", () => {
+    const level = 4372.7475;
+    const result = replayPivotLevel([
+      { timeMs: 1_788_253_378_645, price: 4372.76 },
+      { timeMs: 1_788_253_378_645, price: 4372.75 },
+      { timeMs: 1_788_253_378_660, price: 4372.54 },
+      { timeMs: 1_788_253_452_844, price: 4377.74 },
+      { timeMs: 1_788_253_452_859, price: 4377.75 },
+    ], level, "support", XAU_TICK_SIZE, XAU_FIVE_POINT_MOVE);
+
+    expect(result.outcome).toBe("rejection");
+    expect(result.firstTouchTimeMs).toBe(1_788_253_378_645);
+    expect(result.firstTouchPrice).toBe(4372.75);
+    expect(result.timeToFailureMs).toBeNull();
+    expect(result.timeToReclaimMs).toBe(74_214);
+  });
 });
