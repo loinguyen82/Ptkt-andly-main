@@ -4,7 +4,7 @@ import {
   type ISeriesApi,
 } from "lightweight-charts";
 import type { RendererPresentationHandle } from "@/presentation/renderer-presentation-bridge";
-import type { PivotIndicatorSettings, ProjectedPivotPoint } from "./types";
+import type { PivotIndicatorSettings, PivotLevelKey, ProjectedPivotPoint } from "./types";
 
 export interface PivotChartAdapter {
   mount(): void;
@@ -14,16 +14,17 @@ export interface PivotChartAdapter {
   destroy(): void;
 }
 
-type PivotLevelKey = "p" | "r1" | "r2" | "r3" | "s1" | "s2" | "s3";
-const LEVEL_KEYS: readonly PivotLevelKey[] = ["p", "r1", "r2", "r3", "s1", "s2", "s3"];
+const LEVEL_KEYS: readonly PivotLevelKey[] = ["p", "r1", "r2", "r3", "r4", "s1", "s2", "s3", "s4"];
 const PLAIN_LEVEL_TITLES: Readonly<Record<PivotLevelKey, string>> = {
   p: "Cân bằng",
   r1: "Kháng cự gần",
   r2: "Kháng cự tiếp",
   r3: "Kháng cự xa",
+  r4: "Kháng cự cực xa",
   s1: "Hỗ trợ gần",
   s2: "Hỗ trợ tiếp",
   s3: "Hỗ trợ xa",
+  s4: "Hỗ trợ cực xa",
 };
 function chartLineStyle(style: PivotIndicatorSettings["lineStyle"]): LineStyle { if (style === "dashed") return LineStyle.Dashed; if (style === "dotted") return LineStyle.Dotted; return LineStyle.Solid; }
 function showKeyFor(key: PivotLevelKey): keyof PivotIndicatorSettings { return `show${key[0].toUpperCase()}${key.slice(1)}` as keyof PivotIndicatorSettings; }
@@ -51,9 +52,11 @@ export function createPivotChartAdapter(candleSeries: ISeriesApi<"Candlestick">)
         return;
       }
       for (const key of LEVEL_KEYS) {
-        const visible = chartVisible && settings.enabled && Boolean(settings[showKeyFor(key)]);
-        if (!visible) { removePriceLine(key); continue; }
-        const options = { price: currentPoint[key], color: settings.colors[key], lineWidth: settings.lineWidth, lineStyle: chartLineStyle(settings.lineStyle), lineVisible: true, axisLabelVisible: settings.showPriceLabels, title: settings.showPriceLabels ? PLAIN_LEVEL_TITLES[key] : "" };
+        const price = currentPoint[key];
+        const hasPrice = typeof price === "number" && Number.isFinite(price);
+        const visible = chartVisible && settings.enabled && Boolean(settings[showKeyFor(key)]) && hasPrice;
+        if (!visible || !hasPrice) { removePriceLine(key); continue; }
+        const options = { price, color: settings.colors[key], lineWidth: settings.lineWidth, lineStyle: chartLineStyle(settings.lineStyle), lineVisible: true, axisLabelVisible: settings.showPriceLabels, title: settings.showPriceLabels ? PLAIN_LEVEL_TITLES[key] : "" };
         const existing = priceLines.get(key);
         const line = existing ?? (mounted ? candleSeries.createPriceLine(options) : undefined);
         if (existing) existing.applyOptions(options);
