@@ -118,45 +118,9 @@ describe("Spidertrend v2 validation and gaps", () => {
     expect(result.context.points).toBe(3);
   });
 
-  it("counts support reactions as low-touch bounces upward", () => {
-    const supportCandles: Candle[] = [
-      { time: 0, open: 8, high: 9, low: 8, close: 8.5 },
-      { time: 1, open: 12, high: 20, low: 10, close: 15 },
-      { time: 2, open: 18, high: 19, low: 17, close: 18 },
-    ];
-    const profile: TrendlineEngineProfile = {
-      ...SPIDERTREND_CANONICAL_V2,
-      drawingInput: "WICK",
-      bounce: { adjacency: "BOTH_NEIGHBORS_NON_TOUCH" },
-      peaks: { ...SPIDERTREND_CANONICAL_V2.peaks, atrFactor: 0 },
-    };
-    const line = {
-      id: "support-bounce",
-      side: "SUPPORT" as const,
-      anchorA: { index: 0, time: 0, price: 10, side: "SUPPORT" as const, isPointN: true, isPoint2N: false },
-      anchorB: { index: 2, time: 2, price: 10, side: "SUPPORT" as const, isPointN: true, isPoint2N: false },
-      slopePerBar: 0,
-      intercept: 10,
-      sourcePairs: [[0, 2]] as Array<[number, number]>,
-    };
-    const result = evaluateLine(
-      supportCandles,
-      line,
-      { highN: [false, false, false], lowN: [false, true, false], high2N: [false, false, false], low2N: [false, false, false] },
-      { startIndex: 0, endIndex: 2, mode: "LOCKED", snapshotId: "support-bounce" },
-      profile,
-    );
-
-    expect(result.context.hits).toBe(1);
-    expect(result.context.bounceUp).toBe(1);
-    expect(result.context.bounceDown).toBe(0);
-    expect(result.context.peaksUp).toBe(1);
-    expect(result.context.peaksDown).toBe(0);
-  });
-
-  it("counts resistance reactions as high-touch bounces downward", () => {
-    const resistanceCandles: Candle[] = [
-      { time: 0, open: 21, high: 22, low: 20, close: 21 },
+  it("maps isolated high touches to bounceUp and peaksUp", () => {
+    const highTouchCandles: Candle[] = [
+      { time: 0, open: 21, high: 22, low: 21, close: 21.5 },
       { time: 1, open: 18, high: 20, low: 10, close: 12 },
       { time: 2, open: 9, high: 11, low: 8, close: 9 },
     ];
@@ -167,7 +131,7 @@ describe("Spidertrend v2 validation and gaps", () => {
       peaks: { ...SPIDERTREND_CANONICAL_V2.peaks, atrFactor: 0 },
     };
     const line = {
-      id: "resistance-bounce",
+      id: "high-touch-bounce-up",
       side: "RESISTANCE" as const,
       anchorA: { index: 0, time: 0, price: 20, side: "RESISTANCE" as const, isPointN: true, isPoint2N: false },
       anchorB: { index: 2, time: 2, price: 20, side: "RESISTANCE" as const, isPointN: true, isPoint2N: false },
@@ -176,10 +140,46 @@ describe("Spidertrend v2 validation and gaps", () => {
       sourcePairs: [[0, 2]] as Array<[number, number]>,
     };
     const result = evaluateLine(
-      resistanceCandles,
+      highTouchCandles,
       line,
       { highN: [false, true, false], lowN: [false, false, false], high2N: [false, false, false], low2N: [false, false, false] },
-      { startIndex: 0, endIndex: 2, mode: "LOCKED", snapshotId: "resistance-bounce" },
+      { startIndex: 0, endIndex: 2, mode: "LOCKED", snapshotId: "high-touch" },
+      profile,
+    );
+
+    expect(result.context.hits).toBe(1);
+    expect(result.context.bounceUp).toBe(1);
+    expect(result.context.bounceDown).toBe(0);
+    expect(result.context.peaksUp).toBe(1);
+    expect(result.context.peaksDown).toBe(0);
+  });
+
+  it("maps isolated low touches to bounceDown and peaksDown", () => {
+    const lowTouchCandles: Candle[] = [
+      { time: 0, open: 12, high: 13, low: 11, close: 12 },
+      { time: 1, open: 12, high: 20, low: 10, close: 15 },
+      { time: 2, open: 9, high: 9.5, low: 8, close: 9 },
+    ];
+    const profile: TrendlineEngineProfile = {
+      ...SPIDERTREND_CANONICAL_V2,
+      drawingInput: "WICK",
+      bounce: { adjacency: "BOTH_NEIGHBORS_NON_TOUCH" },
+      peaks: { ...SPIDERTREND_CANONICAL_V2.peaks, atrFactor: 0 },
+    };
+    const line = {
+      id: "low-touch-bounce-down",
+      side: "SUPPORT" as const,
+      anchorA: { index: 0, time: 0, price: 10, side: "SUPPORT" as const, isPointN: true, isPoint2N: false },
+      anchorB: { index: 2, time: 2, price: 10, side: "SUPPORT" as const, isPointN: true, isPoint2N: false },
+      slopePerBar: 0,
+      intercept: 10,
+      sourcePairs: [[0, 2]] as Array<[number, number]>,
+    };
+    const result = evaluateLine(
+      lowTouchCandles,
+      line,
+      { highN: [false, false, false], lowN: [false, true, false], high2N: [false, false, false], low2N: [false, false, false] },
+      { startIndex: 0, endIndex: 2, mode: "LOCKED", snapshotId: "low-touch" },
       profile,
     );
 
@@ -190,57 +190,39 @@ describe("Spidertrend v2 validation and gaps", () => {
     expect(result.context.peaksDown).toBe(1);
   });
 
-  it("does not score a touch as a bounce when the next candle closes through the line", () => {
+  it("keeps formula bounce scoring separate from two-candle Dynamic Alert confirmation", () => {
     const profile: TrendlineEngineProfile = {
       ...SPIDERTREND_CANONICAL_V2,
       drawingInput: "WICK",
       bounce: { adjacency: "BOTH_NEIGHBORS_NON_TOUCH" },
       peaks: { ...SPIDERTREND_CANONICAL_V2.peaks, atrFactor: 0 },
     };
-    const supportLine = {
-      id: "support-failed-bounce",
-      side: "SUPPORT" as const,
-      anchorA: { index: 0, time: 0, price: 10, side: "SUPPORT" as const, isPointN: true, isPoint2N: false },
-      anchorB: { index: 2, time: 2, price: 10, side: "SUPPORT" as const, isPointN: true, isPoint2N: false },
+    const resistanceLine = {
+      id: "formula-bounce-not-alert-bounce",
+      side: "RESISTANCE" as const,
+      anchorA: { index: 0, time: 0, price: 10, side: "RESISTANCE" as const, isPointN: true, isPoint2N: false },
+      anchorB: { index: 2, time: 2, price: 10, side: "RESISTANCE" as const, isPointN: true, isPoint2N: false },
       slopePerBar: 0,
       intercept: 10,
       sourcePairs: [[0, 2]] as Array<[number, number]>,
     };
-    const failedSupport = evaluateLine(
-      [
-        { time: 0, open: 12, high: 13, low: 11, close: 12 },
-        { time: 1, open: 11, high: 12, low: 10, close: 10.5 },
-        { time: 2, open: 9, high: 10, low: 8, close: 9 },
-      ],
-      supportLine,
-      { highN: [false, false, false], lowN: [false, true, false], high2N: [false, false, false], low2N: [false, false, false] },
-      { startIndex: 0, endIndex: 2, mode: "LOCKED", snapshotId: "failed-support" },
-      profile,
-    );
-
-    expect(failedSupport.context.hits).toBe(1);
-    expect(failedSupport.context.bounceUp).toBe(0);
-    expect(failedSupport.context.peaksUp).toBe(0);
-
-    const resistanceLine = { ...supportLine, id: "resistance-failed-bounce", side: "RESISTANCE" as const,
-      anchorA: { ...supportLine.anchorA, side: "RESISTANCE" as const },
-      anchorB: { ...supportLine.anchorB, side: "RESISTANCE" as const },
-    };
-    const failedResistance = evaluateLine(
+    const result = evaluateLine(
       [
         { time: 0, open: 8, high: 9, low: 7, close: 8 },
         { time: 1, open: 9, high: 10, low: 8, close: 9.5 },
-        { time: 2, open: 11, high: 12, low: 10, close: 11 },
+        // This closes through resistance, so it would fail a Dynamic Alert
+        // Bounce, but it does not erase the formula's isolated high touch.
+        { time: 2, open: 11, high: 12, low: 10.5, close: 11.5 },
       ],
       resistanceLine,
       { highN: [false, true, false], lowN: [false, false, false], high2N: [false, false, false], low2N: [false, false, false] },
-      { startIndex: 0, endIndex: 2, mode: "LOCKED", snapshotId: "failed-resistance" },
+      { startIndex: 0, endIndex: 2, mode: "LOCKED", snapshotId: "formula-vs-alert" },
       profile,
     );
 
-    expect(failedResistance.context.hits).toBe(1);
-    expect(failedResistance.context.bounceDown).toBe(0);
-    expect(failedResistance.context.peaksDown).toBe(0);
+    expect(result.context.hits).toBe(1);
+    expect(result.context.bounceUp).toBe(1);
+    expect(result.context.peaksUp).toBe(1);
   });
 
   it("uses selected Body bounds for range-cross violations", () => {
