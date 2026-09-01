@@ -22,13 +22,15 @@ describe("pivot calculators", () => {
 
   it("calculates Fibonacci rails from 0.382/0.618/1.0 of the prior range", () => {
     const result = calculateFibonacciDailyPivot(110, 100, 106);
-    expect(result.p).toBeCloseTo(105.33333333333333, 10);
-    expect(result.r1).toBeCloseTo(109.15333333333333, 10);
-    expect(result.r2).toBeCloseTo((110 + 100 + 106) / 3 + 10 * 0.618, 10);
-    expect(result.r3).toBeCloseTo(115.33333333333333, 10);
-    expect(result.s1).toBeCloseTo(101.51333333333334, 10);
-    expect(result.s2).toBeCloseTo(99.15333333333334, 10);
-    expect(result.s3).toBeCloseTo(95.33333333333333, 10);
+    const p = (110 + 100 + 106) / 3;
+    const range = 110 - 100;
+    expect(result.p).toBeCloseTo(p, 10);
+    expect(result.r1).toBeCloseTo(p + range * 0.382, 10);
+    expect(result.r2).toBeCloseTo(p + range * 0.618, 10);
+    expect(result.r3).toBeCloseTo(p + range, 10);
+    expect(result.s1).toBeCloseTo(p - range * 0.382, 10);
+    expect(result.s2).toBeCloseTo(p - range * 0.618, 10);
+    expect(result.s3).toBeCloseTo(p - range, 10);
   });
 
   it("calculates the close-weighted Woodie method from the completed reference bar", () => {
