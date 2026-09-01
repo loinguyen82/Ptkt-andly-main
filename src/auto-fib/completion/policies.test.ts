@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failureToExtend, hybrid, priceDeviation, rightBars } from "./policies";
+import { endStructuralPointConfirmed, failureToExtend, hybrid, priceDeviation, rightBars } from "./policies";
 import type { Candle, CompletionContext, MoveInterval } from "../types";
 
 const candle = (time: number, low: number, high: number): Candle => ({
@@ -25,6 +25,25 @@ function context(candles: Candle[]): CompletionContext {
 }
 
 describe("Auto Fib completion policies", () => {
+  it("completes at the structural endpoint's own causal confirmation", () => {
+    const candles = [candle(0, 8, 9), candle(1, 9, 11), candle(2, 9, 10)];
+    const base = context(candles);
+    const candidateInterval: MoveInterval = { ...base.candidateInterval, completedAtIndex: 2 };
+    expect(endStructuralPointConfirmed.evaluate({ ...base, candidateInterval })).toMatchObject({
+      completed: true,
+      confirmedAtIndex: 2,
+      terminalExtremeIndex: 1,
+      reason: "structural end confirmed",
+    });
+  });
+
+  it("supports structural detectors that confirm on the endpoint bar", () => {
+    const candles = [candle(0, 8, 9), candle(1, 9, 11)];
+    const base = context(candles);
+    const candidateInterval: MoveInterval = { ...base.candidateInterval, completedAtIndex: 1 };
+    expect(endStructuralPointConfirmed.evaluate({ ...base, candidateInterval }).completed).toBe(true);
+  });
+
   it("restarts failure-to-extend timing after a new directional extreme", () => {
     const candles = [candle(0, 8, 9), candle(1, 9, 11), candle(2, 10, 12), candle(3, 9.5, 11.5), candle(4, 10, 11)];
     expect(failureToExtend(2).evaluate(context(candles))).toMatchObject({
