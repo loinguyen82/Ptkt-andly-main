@@ -41,26 +41,6 @@ function isolatedTouch(
   return !previous && !next;
 }
 
-/**
- * A touch alone is not a bounce. Confirm the following bar closes back on
- * the valid side of the projected line, otherwise a rejection/break through
- * would incorrectly receive bounce and peak score.
- */
-function confirmsBounce(
-  candles: readonly Candle[],
-  line: TrendlineGeometry,
-  index: number,
-  window: TruthWindow,
-): boolean {
-  const nextIndex = index + 1;
-  const next = candles[nextIndex];
-  if (!next || nextIndex > window.endIndex) return false;
-  const nextLine = linePriceAt(line, nextIndex);
-  return line.side === "SUPPORT"
-    ? next.close > nextLine
-    : next.close < nextLine;
-}
-
 function prominence(
   values: readonly number[],
   index: number,
@@ -160,20 +140,15 @@ export function evaluateLine(
   }
 
   for (let i = start; i <= end; i += 1) {
-    const candle = candles[i]!;
     const linePrice = linePrices[i]!;
     const highTouch = highTouches[i]!;
     const lowTouch = lowTouches[i]!;
-    // A support reaction is a low touch followed by an upward bounce. A
-    // resistance reaction is a high touch followed by a downward bounce.
-    // Keeping this side-aware is essential: using high touches for bounceUp
-    // (or low touches for bounceDown) reverses the meaning of the scores.
-    const isIsolatedSupportTouch = line.side === "SUPPORT"
-      && isolatedTouch(lowTouches, i, profile.bounce.adjacency);
-    const isIsolatedResistanceTouch = line.side === "RESISTANCE"
-      && isolatedTouch(highTouches, i, profile.bounce.adjacency);
-    const bounceUp = isIsolatedSupportTouch && confirmsBounce(candles, line, i, window);
-    const bounceDown = isIsolatedResistanceTouch && confirmsBounce(candles, line, i, window);
+    // TrendSpider's formula reference names these scoring variables by the
+    // candle extreme touching the line: bounceUp = isolated HIGH touch,
+    // bounceDown = isolated LOW touch. Dynamic Alert "Bounce" confirmation
+    // is a separate two-candle event and must not be mixed into formula score.
+    const bounceUp = isolatedTouch(highTouches, i, profile.bounce.adjacency);
+    const bounceDown = isolatedTouch(lowTouches, i, profile.bounce.adjacency);
     const peakThreshold = (atr14[i] ?? 0) * profile.peaks.atrFactor;
     const peakUp = bounceUp && prominence(highs, i, profile.peaks.adjacentProminence) > peakThreshold;
     const peakDownBase = profile.peaks.peakDownSource === "LOW_VS_LOW" ? lows : highs;
