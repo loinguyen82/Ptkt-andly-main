@@ -1,11 +1,17 @@
+export type PivotMethod = "classic" | "fibonacci" | "woodie" | "camarilla" | "demark";
+
+export type PivotLevelKey = "p" | "r1" | "r2" | "r3" | "r4" | "s1" | "s2" | "s3" | "s4";
+
 export interface PivotLevels {
   p: number;
   r1: number;
-  r2: number;
-  r3: number;
   s1: number;
-  s2: number;
-  s3: number;
+  r2?: number;
+  r3?: number;
+  r4?: number;
+  s2?: number;
+  s3?: number;
+  s4?: number;
 }
 
 export type AssetClass = "crypto" | "forex" | "equity" | "futures" | "other";
@@ -41,6 +47,8 @@ export interface DailyBar {
 export interface DailyPivotRecord extends PivotLevels {
   symbol: string;
   venue?: string;
+  /** Method used to derive this record. Optional only for legacy fixtures. */
+  method?: PivotMethod;
 
   referencePeriodId: string;
   effectivePeriodId: string;
@@ -48,6 +56,7 @@ export interface DailyPivotRecord extends PivotLevels {
   referenceStartTimeMs: number;
   effectiveFromMs: number;
 
+  referenceOpen?: number;
   referenceHigh: number;
   referenceLow: number;
   referenceClose: number;
@@ -62,14 +71,17 @@ export interface DailyPivotRecord extends PivotLevels {
 
 export interface PivotIndicatorSettings {
   enabled: boolean;
+  method: PivotMethod;
 
   showP: boolean;
   showR1: boolean;
   showR2: boolean;
   showR3: boolean;
+  showR4: boolean;
   showS1: boolean;
   showS2: boolean;
   showS3: boolean;
+  showS4: boolean;
 
   showPriceLabels: boolean;
   showLegendValues: boolean;
@@ -77,15 +89,7 @@ export interface PivotIndicatorSettings {
   lineWidth: 1 | 2 | 3 | 4;
   lineStyle: "solid" | "dashed" | "dotted";
 
-  colors: {
-    p: string;
-    r1: string;
-    r2: string;
-    r3: string;
-    s1: string;
-    s2: string;
-    s3: string;
-  };
+  colors: Record<PivotLevelKey, string>;
 
   referenceMode: "provider-daily" | "aggregated-session";
 }
