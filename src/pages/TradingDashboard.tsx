@@ -201,22 +201,36 @@ export default function TradingDashboard() {
       publishConfirmedStructureSnapshot(mtfRegistry, selectedContract.displaySymbol, mtfTimeframes.primary, klines, selectedContract.tickSize, primaryCutoff),
       publishConfirmedStructureSnapshot(mtfRegistry, selectedContract.displaySymbol, mtfTimeframes.higher, mtfMarket.higher, selectedContract.tickSize, primaryCutoff),
     ].some(Boolean);
+    // Registry publication is imperative. Advance a React revision so the
+    // as-of coordinator resolves the snapshots in the following render.
     if (published) setMtfRegistryRevision((revision) => revision + 1);
   }, [klines, mtfMarket, mtfMarketReady, mtfRegistry, mtfTimeframes, selectedContract.displaySymbol, selectedContract.tickSize]);
-  const selectedPair = useMemo(() => selectedMarketPair(marketPair, selectedContract, ticker, tradingPairs[0]), [marketPair, selectedContract, ticker]);
+  const selectedPair = useMemo(() => {
+    return selectedMarketPair(marketPair, selectedContract, ticker, tradingPairs[0]);
+  }, [marketPair, selectedContract, ticker]);
   const dailyPivotRecords = useMemo(() => {
     const dailyBars = dailyBarsFromFuturesKlines(selectedContract, dailyKlines, dailyPivotPeriod.effectiveFromMs);
     const historical = buildDailyPivotRecords(dailyBars, pivotSettings.method);
     const current = buildCurrentDailyPivotRecords(dailyBars, dailyPivotPeriod, pivotSettings.method);
+    // A just-closed Daily bar may arrive during the rollover refetch. It is
+    // historical only when its effective period precedes the one currently on
+    // screen; the derived record owns today's effective period.
     return [...historical.filter((record) => record.effectivePeriodId !== dailyPivotPeriod.effectivePeriodId), ...current]
       .sort((left, right) => left.effectiveFromMs - right.effectiveFromMs);
   }, [dailyKlines, dailyPivotPeriod, pivotSettings.method, selectedContract]);
-  const currentPivotRecord = useMemo(() => dailyPivotRecords.find((record) => record.effectivePeriodId === dailyPivotPeriod.effectivePeriodId), [dailyPivotPeriod.effectivePeriodId, dailyPivotRecords]);
+  const currentPivotRecord = useMemo(() => {
+    return dailyPivotRecords.find(
+      (record) => record.effectivePeriodId === dailyPivotPeriod.effectivePeriodId,
+    );
+  }, [dailyPivotPeriod.effectivePeriodId, dailyPivotRecords]);
   const rsi = useMemo(() => calculateRsi(klines), [klines]);
   const ichimokuMtfManager = useMemo(() => new MultiTimeframeIchimokuManager(), []);
   const fourTabOrchestrator = useMemo(() => new FourTabAnalysisOrchestrator(), []);
   const fourTabRuntime = useMemo(() => new FourTabSnapshotRuntime(), []);
-  const ichimokuExternalLevels = useMemo(() => dailyPivotIchimokuExternalLevels(currentPivotRecord), [currentPivotRecord]);
+  const ichimokuExternalLevels = useMemo(
+    () => dailyPivotIchimokuExternalLevels(currentPivotRecord),
+    [currentPivotRecord],
+  );
   const ichimokuSnapshot = useMemo(() => {
     const now = Date.now();
     const primaryCutoff = closedKlines(klines, now).at(-1)?.closeTime;
@@ -256,7 +270,8 @@ export default function TradingDashboard() {
   const activeAutoFibSnapshot = evaluatedAutoFib.snapshot;
   const ichimokuLevels = useMemo(() => {
     if (!ichimokuSnapshot) return [];
-    return [ichimokuSnapshot.ichimoku.tenkanRaw.at(-1), ichimokuSnapshot.ichimoku.kijunRaw.at(-1)].filter((price): price is number => price !== undefined);
+    return [ichimokuSnapshot.ichimoku.tenkanRaw.at(-1), ichimokuSnapshot.ichimoku.kijunRaw.at(-1)]
+      .filter((price): price is number => price !== undefined);
   }, [ichimokuSnapshot]);
   const trendlineRequest = useMemo(() => ({
     symbol: selectedContract.displaySymbol,
@@ -272,31 +287,54 @@ export default function TradingDashboard() {
     if (!mtfMarketReady) return [];
     const series = [
       ...(mtfTimeframes.lower !== timeframe ? [{ timeframe: mtfTimeframes.lower, candles: mtfMarket.lower }] : []),
-      ...(mtfTimeframes.higher !== timeframe && mtfTimeframes.higher !== mtfTimeframes.lower ? [{ timeframe: mtfTimeframes.higher, candles: mtfMarket.higher }] : []),
+      ...(mtfTimeframes.higher !== timeframe && mtfTimeframes.higher !== mtfTimeframes.lower
+        ? [{ timeframe: mtfTimeframes.higher, candles: mtfMarket.higher }]
+        : []),
     ];
     return buildOtherTimeframeFibConfluenceSources(
       timeframe,
-      { symbol: selectedContract.apiSymbol, tickSize: selectedContract.tickSize, displayDecimals: selectedContract.pricePrecision },
+      {
+        symbol: selectedContract.apiSymbol,
+        tickSize: selectedContract.tickSize,
+        displayDecimals: selectedContract.pricePrecision,
+      },
       series,
       fibInput,
       trendlineSettings.analysisType,
     );
   }, [fibInput, mtfMarket.higher, mtfMarket.lower, mtfMarketReady, mtfTimeframes.higher, mtfTimeframes.lower, selectedContract.apiSymbol, selectedContract.pricePrecision, selectedContract.tickSize, timeframe, trendlineSettings.analysisType]);
-  const fibPolicySources = useMemo(() => [...trendlineAnalysis.pivotSources, ...trendlineAnalysis.ichimokuSources, ...otherTimeframeFibSources], [otherTimeframeFibSources, trendlineAnalysis.ichimokuSources, trendlineAnalysis.pivotSources]);
-  const fibConfluence = useMemo(() => activeAutoFibSnapshot ? fibConfluenceEngine.evaluate(activeAutoFibSnapshot, fibPolicySources, FIB_CONFLUENCE_CONFIG, selectedContract.tickSize) : null, [activeAutoFibSnapshot, fibPolicySources, selectedContract.tickSize]);
+  const fibPolicySources = useMemo(
+    () => [...trendlineAnalysis.pivotSources, ...trendlineAnalysis.ichimokuSources, ...otherTimeframeFibSources],
+    [otherTimeframeFibSources, trendlineAnalysis.ichimokuSources, trendlineAnalysis.pivotSources],
+  );
+  const fibConfluence = useMemo(() => {
+    if (!activeAutoFibSnapshot) return null;
+    return fibConfluenceEngine.evaluate(activeAutoFibSnapshot, fibPolicySources, FIB_CONFLUENCE_CONFIG, selectedContract.tickSize);
+  }, [activeAutoFibSnapshot, fibPolicySources, selectedContract.tickSize]);
   const fibVisibleRatios = fibDisplayMode === "all-levels" ? undefined : fibConfluence?.visibleRatios ?? [];
-  const chartTrendlineSettings = useMemo(() => chartMode === "simple" ? { ...trendlineSettings, primaryLineCount: Math.min(2, trendlineSettings.primaryLineCount), supplementalLines: false, pulseEnabled: false } : trendlineSettings, [chartMode, trendlineSettings]);
+  const chartTrendlineSettings = useMemo(() => chartMode === "simple"
+    ? { ...trendlineSettings, primaryLineCount: Math.min(2, trendlineSettings.primaryLineCount), supplementalLines: false, pulseEnabled: false }
+    : trendlineSettings, [chartMode, trendlineSettings]);
+  // "Simple" hides supporting engine layers, but it must not silently change
+  // the selected four-tab presentation policy. The default policy stays
+  // HIGHLIGHT, as required by the chart overlay contract.
   const chartPresentationSettings = presentationSettings;
   useEffect(() => {
-    if (activeAutoFibSnapshot?.snapshotId !== autoFibSnapshot?.snapshotId) setAutoFibSnapshot(activeAutoFibSnapshot);
+    if (activeAutoFibSnapshot?.snapshotId !== autoFibSnapshot?.snapshotId) {
+      setAutoFibSnapshot(activeAutoFibSnapshot);
+    }
   }, [activeAutoFibSnapshot, autoFibSnapshot]);
   const macd = useMemo(() => calculateMacd(klines), [klines]);
   const fourTabSnapshot = useMemo(() => {
+    // Re-resolve the imperative registry after a publication completes.
     void mtfRegistryRevision;
     const closed = closedKlines(klines);
     if (!closed.length) return null;
-    const mtfSnapshots = mtfCoordinator.resolve<import("@/engines/structure-hierarchy").StructureSnapshot>("STRUCTURE_HIERARCHY", selectedContract.displaySymbol, closed.at(-1)!.closeTime)
-      .map((item) => item.role === "PRIMARY_THESIS" || isMtfTimeframeFresh(mtfMarket, item.timeframe as Timeframe) ? item : { ...item, snapshot: null });
+    const mtfSnapshots = mtfCoordinator
+      .resolve<import("@/engines/structure-hierarchy").StructureSnapshot>("STRUCTURE_HIERARCHY", selectedContract.displaySymbol, closed.at(-1)!.closeTime)
+      .map((item) => item.role === "PRIMARY_THESIS" || isMtfTimeframeFresh(mtfMarket, item.timeframe as Timeframe)
+        ? item
+        : { ...item, snapshot: null });
     const resolvedMtf = resolveMtfCoverage(mtfSnapshots, timeframe);
     const primaryStructure = resolvedMtf.primarySnapshot?.payload;
     const primaryDirection = structureDirection(primaryStructure);
@@ -308,30 +346,66 @@ export default function TradingDashboard() {
     return result?.symbol === selectedContract.displaySymbol && result.primaryTimeframe === timeframe ? result : null;
   }, [fourTabOrchestrator, fourTabRuntime, activeAutoFibSnapshot, analysisSources, currentPivotRecord, ichimokuSnapshot, klines, mtfCoordinator, mtfMarket, mtfRegistryRevision, selectedContract.displaySymbol, selectedContract.tickSize, timeframe, trendlineAnalysis.output]);
   const fourTabAnalysisError = fourTabRuntime.lastError();
-  const currentTradePlan = useMemo(() => fourTabSnapshot ? buildTradePlanView(fourTabSnapshot, selectedPair.currentPrice) : undefined, [fourTabSnapshot, selectedPair.currentPrice]);
+  const currentTradePlan = useMemo(
+    () => fourTabSnapshot ? buildTradePlanView(fourTabSnapshot, selectedPair.currentPrice) : undefined,
+    [fourTabSnapshot, selectedPair.currentPrice],
+  );
   const tradePlanHistory = useTradePlanHistory(currentTradePlan?.event);
-  useEffect(() => { if (import.meta.env.DEV && fourTabAnalysisError) console.warn("Four-tab analysis kept the previous valid snapshot", fourTabAnalysisError); }, [fourTabAnalysisError]);
+  useEffect(() => {
+    if (import.meta.env.DEV && fourTabAnalysisError) {
+      console.warn("Four-tab analysis kept the previous valid snapshot", fourTabAnalysisError);
+    }
+  }, [fourTabAnalysisError]);
   const alerts = useConfirmedAlerts(fourTabAnalysisError ? null : fourTabSnapshot);
   const recentVolume = klines.at(-1)?.volume;
   const sidekickWorkspaceContext = useMemo<SidekickWorkspaceContext | null>(() => {
     if (activeDestination !== "sidekick") return null;
     const latestClosed = closedKlines(klines).at(-1);
     if (!latestClosed || selectedPair.currentPrice <= 0) return null;
-    const series = (seriesTimeframe: Timeframe, source: readonly BinanceFuturesKline[], limit: number) => ({ timeframe: seriesTimeframe, candles: source.slice(-limit).map((candle) => ({ openTime: candle.openTime, closeTime: candle.closeTime, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume, closed: candle.isClosed === true })) });
+    const series = (seriesTimeframe: Timeframe, source: readonly BinanceFuturesKline[], limit: number) => ({
+      timeframe: seriesTimeframe,
+      candles: source.slice(-limit).map((candle) => ({
+        openTime: candle.openTime,
+        closeTime: candle.closeTime,
+        open: candle.open,
+        high: candle.high,
+        low: candle.low,
+        close: candle.close,
+        volume: candle.volume,
+        closed: candle.isClosed === true,
+      })),
+    });
     const ichimoku = ichimokuSnapshot?.ichimoku;
     const futureSpanA = ichimoku?.futureSpanA.at(-1);
     const futureSpanB = ichimoku?.futureSpanB.at(-1);
-    const zone = (value: { low: number; high: number } | undefined) => value && Number.isFinite(value.low) && Number.isFinite(value.high) ? { low: value.low, high: value.high } : undefined;
+    const zone = (value: { low: number; high: number } | undefined) => value && Number.isFinite(value.low) && Number.isFinite(value.high)
+      ? { low: value.low, high: value.high }
+      : undefined;
     const cluster = (value: LevelCluster | undefined) => {
       if (!value) return undefined;
       const mappedZone = zone(value.zone);
       if (!mappedZone) return undefined;
-      return { zone: mappedZone, ...(Number.isFinite(value.strengthScore) ? { strengthScore: value.strengthScore } : {}), ...(Number.isInteger(value.independentSourceCount) ? { independentSourceCount: value.independentSourceCount } : {}), ...(value.members.length ? { sourceEngines: [...new Set(value.members.map((member) => member.engineId))].slice(0, 8) } : {}) };
+      return {
+        zone: mappedZone,
+        ...(Number.isFinite(value.strengthScore) ? { strengthScore: value.strengthScore } : {}),
+        ...(Number.isInteger(value.independentSourceCount) ? { independentSourceCount: value.independentSourceCount } : {}),
+        ...(value.members.length ? { sourceEngines: [...new Set(value.members.map((member) => member.engineId))].slice(0, 8) } : {}),
+      };
     };
     const trendlines = (trendlineAnalysis.output?.mostRelevantLines ?? []).slice(0, 8).flatMap((line) => {
       const index = Math.max(0, trendlineAnalysis.output!.diagnostics.candleCount - 1);
-      const price = line.geometry.scaleMode === "LINEAR" ? line.geometry.slope * index + line.geometry.intercept : Math.exp(line.geometry.slope * index + line.geometry.intercept);
-      return Number.isFinite(price) && price > 0 ? [{ id: line.id, side: line.geometry.side, price, ...(Number.isFinite(line.score?.totalScore) ? { score: line.score!.totalScore } : {}), touches: line.features.hits, distanceAtr: line.features.currentDistanceAtr, tradeEligible: line.features.tradeEligible }] : [];
+      const price = line.geometry.scaleMode === "LINEAR"
+        ? line.geometry.slope * index + line.geometry.intercept
+        : Math.exp(line.geometry.slope * index + line.geometry.intercept);
+      return Number.isFinite(price) && price > 0 ? [{
+        id: line.id,
+        side: line.geometry.side,
+        price,
+        ...(Number.isFinite(line.score?.totalScore) ? { score: line.score!.totalScore } : {}),
+        touches: line.features.hits,
+        distanceAtr: line.features.currentDistanceAtr,
+        tradeEligible: line.features.tradeEligible,
+      }] : [];
     });
     const fibReactionByRatio = new Map(evaluatedAutoFib.reactions.map((reaction) => [reaction.ratio, reaction] as const));
     const engine = {
@@ -365,9 +439,8 @@ export default function TradingDashboard() {
         },
       } : {}),
       ...(currentPivotRecord ? { pivot: {
-        method: currentPivotRecord.method,
-        p: currentPivotRecord.p, r1: currentPivotRecord.r1, r2: currentPivotRecord.r2, r3: currentPivotRecord.r3, r4: currentPivotRecord.r4,
-        s1: currentPivotRecord.s1, s2: currentPivotRecord.s2, s3: currentPivotRecord.s3, s4: currentPivotRecord.s4,
+        p: currentPivotRecord.p, r1: currentPivotRecord.r1, r2: currentPivotRecord.r2, r3: currentPivotRecord.r3,
+        s1: currentPivotRecord.s1, s2: currentPivotRecord.s2, s3: currentPivotRecord.s3,
         referenceMode: currentPivotRecord.referenceMode.toUpperCase().replace(/-/gu, "_"),
         nonCanonical: currentPivotRecord.nonCanonical,
       } } : {}),
@@ -381,7 +454,19 @@ export default function TradingDashboard() {
         levels: activeAutoFibSnapshot.levels.slice(0, 16).map((level) => {
           const confluence = fibConfluence?.resultByRatio[String(level.ratio)];
           const reaction = fibReactionByRatio.get(level.ratio);
-          return { ratio: level.ratio, price: level.displayPrice, role: level.role.toUpperCase().replace(/-/gu, "_"), ...(confluence ? { confluenceScore: confluence.score, qualified: confluence.qualified, sourceFamilies: [...new Set(confluence.evidence.map((item) => item.source.toUpperCase().replace(/-/gu, "_")))].slice(0, 8) } : {}), ...(reaction ? { touchEpisodes: reaction.touchEpisodes, wickRejections: reaction.wickRejections, rejectionRate: reaction.rejectionRate, ...(reaction.lastTouchedAt === undefined ? {} : { lastTouchedAt: reaction.lastTouchedAt }), ...(reaction.lastRejectedAt === undefined ? {} : { lastRejectedAt: reaction.lastRejectedAt }) } : {}) };
+          return {
+            ratio: level.ratio,
+            price: level.displayPrice,
+            role: level.role.toUpperCase().replace(/-/gu, "_"),
+            ...(confluence ? { confluenceScore: confluence.score, qualified: confluence.qualified, sourceFamilies: [...new Set(confluence.evidence.map((item) => item.source.toUpperCase().replace(/-/gu, "_")))].slice(0, 8) } : {}),
+            ...(reaction ? {
+              touchEpisodes: reaction.touchEpisodes,
+              wickRejections: reaction.wickRejections,
+              rejectionRate: reaction.rejectionRate,
+              ...(reaction.lastTouchedAt === undefined ? {} : { lastTouchedAt: reaction.lastTouchedAt }),
+              ...(reaction.lastRejectedAt === undefined ? {} : { lastRejectedAt: reaction.lastRejectedAt }),
+            } : {}),
+          };
         }),
       } } : {}),
       ...(ichimokuSnapshot ? { ichimokuEngine: {
@@ -395,14 +480,57 @@ export default function TradingDashboard() {
     };
     return {
       version: 1,
+      // Keep conversation continuity while live ticks update. A new closed bar
+      // creates a fresh context, which is when old price analysis must reset.
       contextId: `${selectedContract.displaySymbol}:${timeframe}:${latestClosed.closeTime}`,
-      market: { symbol: selectedContract.displaySymbol, timeframe, currentPrice: selectedPair.currentPrice, asOfCloseTime: latestClosed.closeTime, updatedAt: lastUpdated, pricePrecision: selectedContract.pricePrecision },
-      ...(ticker ? { ticker: { priceChangePercent: ticker.priceChangePercent, highPrice: ticker.highPrice, lowPrice: ticker.lowPrice, quoteVolume: ticker.quoteVolume } } : {}),
-      ...(premiumIndex || openInterest || longShortRatio ? { derivatives: { ...(premiumIndex ? { markPrice: premiumIndex.markPrice, indexPrice: premiumIndex.indexPrice, fundingRate: premiumIndex.lastFundingRate, nextFundingTime: premiumIndex.nextFundingTime } : {}), ...(openInterest ? { openInterest: openInterest.openInterest } : {}), ...(longShortRatio ? { longShortRatio: longShortRatio.longShortRatio } : {}) } } : {}),
+      market: {
+        symbol: selectedContract.displaySymbol,
+        timeframe,
+        currentPrice: selectedPair.currentPrice,
+        asOfCloseTime: latestClosed.closeTime,
+        updatedAt: lastUpdated,
+        pricePrecision: selectedContract.pricePrecision,
+      },
+      ...(ticker ? {
+        ticker: {
+          priceChangePercent: ticker.priceChangePercent,
+          highPrice: ticker.highPrice,
+          lowPrice: ticker.lowPrice,
+          quoteVolume: ticker.quoteVolume,
+        },
+      } : {}),
+      ...(premiumIndex || openInterest || longShortRatio ? {
+        derivatives: {
+          ...(premiumIndex ? {
+            markPrice: premiumIndex.markPrice,
+            indexPrice: premiumIndex.indexPrice,
+            fundingRate: premiumIndex.lastFundingRate,
+            nextFundingTime: premiumIndex.nextFundingTime,
+          } : {}),
+          ...(openInterest ? { openInterest: openInterest.openInterest } : {}),
+          ...(longShortRatio ? { longShortRatio: longShortRatio.longShortRatio } : {}),
+        },
+      } : {}),
       indicators: {
         ...(rsi === null ? {} : { rsi14: rsi }),
         ...(macd === null ? {} : { macd }),
-        ...(ichimoku && ichimokuSnapshot ? { ichimoku: { tenkan: ichimoku.tenkanRaw.at(-1), kijun: ichimoku.kijunRaw.at(-1), cloudUpper: ichimoku.currentCloudUpper.at(-1), cloudLower: ichimoku.currentCloudLower.at(-1), ...(futureSpanA !== undefined && futureSpanB !== undefined ? { futureCloudUpper: Math.max(futureSpanA, futureSpanB), futureCloudLower: Math.min(futureSpanA, futureSpanB) } : {}), pricePosition: ichimokuSnapshot.features.pricePosition, tenkanVsKijun: ichimokuSnapshot.features.tenkanVsKijun, currentCloudPolarity: ichimokuSnapshot.features.currentCloudPolarity, futureCloudPolarity: ichimokuSnapshot.features.futureCloudPolarity, chikouClearanceScore: ichimokuSnapshot.features.chikouClearanceScore } } : {}),
+        ...(ichimoku && ichimokuSnapshot ? {
+          ichimoku: {
+            tenkan: ichimoku.tenkanRaw.at(-1),
+            kijun: ichimoku.kijunRaw.at(-1),
+            cloudUpper: ichimoku.currentCloudUpper.at(-1),
+            cloudLower: ichimoku.currentCloudLower.at(-1),
+            ...(futureSpanA !== undefined && futureSpanB !== undefined ? {
+              futureCloudUpper: Math.max(futureSpanA, futureSpanB),
+              futureCloudLower: Math.min(futureSpanA, futureSpanB),
+            } : {}),
+            pricePosition: ichimokuSnapshot.features.pricePosition,
+            tenkanVsKijun: ichimokuSnapshot.features.tenkanVsKijun,
+            currentCloudPolarity: ichimokuSnapshot.features.currentCloudPolarity,
+            futureCloudPolarity: ichimokuSnapshot.features.futureCloudPolarity,
+            chikouClearanceScore: ichimokuSnapshot.features.chikouClearanceScore,
+          },
+        } : {}),
       },
       candles: {
         primary: series(timeframe, klines, 120),
@@ -410,10 +538,25 @@ export default function TradingDashboard() {
         ...(mtfMarket.higher.length && mtfTimeframes.higher !== timeframe ? { higher: series(mtfTimeframes.higher, mtfMarket.higher, 60) } : {}),
       },
       ...(Object.keys(engine).length ? { engine } : {}),
-      scanner: { running: scannerRunning, updatedAt: lastUpdated, results: scannerResults.slice(0, 100).map((result) => ({ symbol: result.symbol, timeframe: result.timeframe, score: result.score, type: result.type, price: result.price, distancePercent: result.distancePercent, touches: result.touches, confirmedReactions: result.confirmedReactions })) },
+      scanner: {
+        running: scannerRunning,
+        updatedAt: lastUpdated,
+        results: scannerResults.slice(0, 100).map((result) => ({
+          symbol: result.symbol,
+          timeframe: result.timeframe,
+          score: result.score,
+          type: result.type,
+          price: result.price,
+          distancePercent: result.distancePercent,
+          touches: result.touches,
+          confirmedReactions: result.confirmedReactions,
+        })),
+      },
     };
   }, [activeAutoFibSnapshot, activeDestination, currentPivotRecord, evaluatedAutoFib.reactions, fibConfluence, fourTabSnapshot, ichimokuSnapshot, klines, lastUpdated, longShortRatio, macd, mtfMarket.higher, mtfMarket.lower, mtfTimeframes.higher, mtfTimeframes.lower, openInterest, premiumIndex, rsi, scannerResults, scannerRunning, selectedContract.displaySymbol, selectedContract.pricePrecision, selectedPair.currentPrice, ticker, timeframe, trendlineAnalysis.output]);
-  const averageVolume = useMemo(() => calculateAverageVolume(klines), [klines]);
+  const averageVolume = useMemo(() => {
+    return calculateAverageVolume(klines);
+  }, [klines]);
   const hasSelectedMarket = marketPair?.apiSymbol === selectedContract.apiSymbol && klines.length > 0;
   const selectScannerResult = (result: ScannerTabResult) => {
     const contract = contracts.find((item) => item.displaySymbol === result.symbol);
@@ -425,12 +568,19 @@ export default function TradingDashboard() {
     requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
   };
 
-  const renderAlertBanner = () => alerts[0] ? <div role="status" aria-live="polite" className="ui-alert-enter border-b border-[#2b3139] bg-[#3d3215] px-4 py-2 text-xs leading-5 text-[#fcd535]">{alerts[0].message}</div> : null;
+  const renderAlertBanner = () => alerts[0] ? (
+    <div role="status" aria-live="polite" className="ui-alert-enter border-b border-[#2b3139] bg-[#3d3215] px-4 py-2 text-xs leading-5 text-[#fcd535]">
+      {alerts[0].message}
+    </div>
+  ) : null;
 
   const renderAnalysisPanel = () => (
     <FourTabAnalysisPanel
       activeTab={analysisTab}
-      onTabChange={(tab) => { setAnalysisTab(tab); setActiveDestination("plan"); }}
+      onTabChange={(tab) => {
+        setAnalysisTab(tab);
+        setActiveDestination("plan");
+      }}
       snapshot={fourTabSnapshot}
       error={fourTabAnalysisError}
       timeframe={timeframe}
@@ -438,9 +588,20 @@ export default function TradingDashboard() {
       pricePrecision={selectedContract.pricePrecision}
       history={tradePlanHistory.events}
       historyStorage={tradePlanHistory.storage}
-      onOpenChart={(tab) => { setAnalysisTab(tab); navigateToDestination("chart"); }}
-      onCreateAlert={async (definition, name) => { const { createPersistentAlert } = await import("@/backend/alertsRepository"); await createPersistentAlert(definition, name); }}
-      onOpenFutures={(prefill) => { setDemoPlanPrefill(prefill); navigateToDestination("futures"); }}
+      onOpenChart={(tab) => {
+        setAnalysisTab(tab);
+        navigateToDestination("chart");
+      }}
+      onCreateAlert={async (definition, name) => {
+        // Alert persistence is an explicit user action. Keep Supabase/auth
+        // code out of the initial dashboard bundle until it is needed.
+        const { createPersistentAlert } = await import("@/backend/alertsRepository");
+        await createPersistentAlert(definition, name);
+      }}
+      onOpenFutures={(prefill) => {
+        setDemoPlanPrefill(prefill);
+        navigateToDestination("futures");
+      }}
     />
   );
 
@@ -454,7 +615,12 @@ export default function TradingDashboard() {
         pricePrecision={selectedContract.pricePrecision}
         presentationMode={presentationSettings.mode === "TEXT_ONLY" ? "TEXT_ONLY" : "HIGHLIGHT"}
         onChartOperations={setSidekickOperations}
-        onOpenScanner={(requestedTimeframe) => { const nextTimeframe = timeframes.find((item) => item === requestedTimeframe); setActiveTab("scanner"); setActiveDestination("scanner"); void scanMarket(nextTimeframe); }}
+        onOpenScanner={(requestedTimeframe) => {
+          const nextTimeframe = timeframes.find((item) => item === requestedTimeframe);
+          setActiveTab("scanner");
+          setActiveDestination("scanner");
+          void scanMarket(nextTimeframe);
+        }}
         providerKey={sidekickProviderKey}
         onProviderKeyChange={setSidekickProviderKey}
         model={sidekickModel}
@@ -472,9 +638,18 @@ export default function TradingDashboard() {
     if (destination === "news") setActiveTab("news");
     if (destination === "scanner") setActiveTab("scanner");
     if (destination === "settings") setActiveTab("settings");
+
     requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
   };
-  const workspaceDescription = activeTab === "market" ? "Đọc nhanh sức mua bán, động lượng và dòng tiền." : activeTab === "scanner" ? "Tìm thị trường đang có vùng phản ứng đáng chú ý." : activeTab === "news" ? "Theo dõi tin tức tiền mã hóa và lọc theo tài sản đang xem." : activeTab === "futures" ? "Thực hành giao dịch Futures bằng số dư demo, không đặt lệnh thật." : "Quản lý hiển thị, nguồn phân tích và cấu hình engine.";
+  const workspaceDescription = activeTab === "market"
+    ? "Đọc nhanh sức mua bán, động lượng và dòng tiền."
+    : activeTab === "scanner"
+      ? "Tìm thị trường đang có vùng phản ứng đáng chú ý."
+      : activeTab === "news"
+        ? "Theo dõi tin tức tiền mã hóa và lọc theo tài sản đang xem."
+      : activeTab === "futures"
+        ? "Thực hành giao dịch Futures bằng số dư demo, không đặt lệnh thật."
+        : "Quản lý hiển thị, nguồn phân tích và cấu hình engine.";
 
   return (
     <main className="ui-app-shell min-h-screen overflow-x-hidden bg-[#0b0e11] pb-[calc(4.25rem+env(safe-area-inset-bottom)+1rem)] text-[#eaecef] md:pb-0" onClick={() => showPairSelector && setShowPairSelector(false)}>
@@ -487,12 +662,24 @@ export default function TradingDashboard() {
           <div className="ui-app-screen-enter grid min-h-[calc(100dvh-13rem)] xl:grid-cols-[minmax(0,1fr)_400px]">
             <div className="min-w-0 border-[#2b3139] xl:border-r">
               {renderAlertBanner()}
-              <TimeframeSelector selected={timeframe} onSelect={setTimeframe} metrics={timeframeReactionLevels} loading={timeframeReactionLoading} failedTimeframes={timeframeReactionFailed} pricePrecision={selectedContract.pricePrecision} />
+              <TimeframeSelector
+                selected={timeframe}
+                onSelect={setTimeframe}
+                metrics={timeframeReactionLevels}
+                loading={timeframeReactionLoading}
+                failedTimeframes={timeframeReactionFailed}
+                pricePrecision={selectedContract.pricePrecision}
+              />
               <div className="ui-chart-toolbar flex min-h-11 items-center justify-between gap-3 border-b border-[#2b3139] bg-[#0b0e11] px-3 py-1 sm:px-4">
                 <p className="text-xs text-[#b7bdc6]">Biểu đồ giá <span className="ml-2 text-[#848e9c]">Binance Futures</span></p>
                 <div className="flex h-full items-center gap-2">
-                  <span className="rounded-[3px] bg-[#181a20] px-2 py-1 text-[9px] font-medium text-[#b7bdc6]" aria-label={`Chế độ biểu đồ: ${chartMode === "simple" ? "Gọn" : "Đầy đủ"}`}>{chartMode === "simple" ? "Gọn" : "Đầy đủ"}</span>
-                  <button type="button" onClick={() => navigateToDestination("settings")} className="ui-pressable inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-[#2b3139] px-3 text-xs font-medium text-[#b7bdc6] hover:border-[#474d57] hover:text-[#eaecef] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#fcd535]"><Settings2 className="h-3 w-3" aria-hidden="true" />Cài đặt</button>
+                  <span className="rounded-[3px] bg-[#181a20] px-2 py-1 text-[9px] font-medium text-[#b7bdc6]" aria-label={`Chế độ biểu đồ: ${chartMode === "simple" ? "Gọn" : "Đầy đủ"}`}>
+                    {chartMode === "simple" ? "Gọn" : "Đầy đủ"}
+                  </span>
+                  <button type="button" onClick={() => navigateToDestination("settings")} className="ui-pressable inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-[#2b3139] px-3 text-xs font-medium text-[#b7bdc6] hover:border-[#474d57] hover:text-[#eaecef] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#fcd535]">
+                    <Settings2 className="h-3 w-3" aria-hidden="true" />
+                    Cài đặt
+                  </button>
                 </div>
               </div>
               <section id="market-chart" aria-labelledby="price-chart-title" aria-busy={marketLoading} className="ui-chart-frame ui-motion-surface relative bg-[#0b0e11]">
@@ -520,7 +707,9 @@ export default function TradingDashboard() {
                 {marketLoading && hasSelectedMarket && <div role="status" className="ui-pop-in pointer-events-none absolute left-3 top-3 z-10 bg-[#1e2329]/90 px-2 py-1 text-[10px] text-[#848e9c]">Đang cập nhật...</div>}
               </section>
             </div>
-            <aside aria-label="Góc nhìn nhanh" className="hidden min-w-0 bg-[#181a20] xl:block">{renderAnalysisPanel()}</aside>
+            <aside aria-label="Góc nhìn nhanh" className="hidden min-w-0 bg-[#181a20] xl:block">
+              {renderAnalysisPanel()}
+            </aside>
           </div>
           )}
         </section>
@@ -528,7 +717,13 @@ export default function TradingDashboard() {
         {activeDestination === "plan" && (
           <section aria-label="Kế hoạch giao dịch" className="ui-app-screen-enter mx-auto max-w-3xl border-x border-b border-[#2b3139] bg-[#181a20]">
             {renderAlertBanner()}
-            <div className="flex items-center justify-between border-b border-[#2b3139] bg-[#111318] px-4 py-3"><div><h2 className="text-sm font-semibold text-[#eaecef]">Kế hoạch giao dịch</h2><p className="mt-1 text-[10px] text-[#5e6673]">{selectedContract.displaySymbol} · {timeframe} · đọc từng góc nhìn trong một màn hình riêng.</p></div><button type="button" onClick={() => navigateToDestination("chart")} className="ui-pressable rounded-[3px] border border-[#2b3139] px-3 py-2 text-[10px] font-medium text-[#b7bdc6] hover:text-[#eaecef]">Xem chart</button></div>
+            <div className="flex items-center justify-between border-b border-[#2b3139] bg-[#111318] px-4 py-3">
+              <div>
+                <h2 className="text-sm font-semibold text-[#eaecef]">Kế hoạch giao dịch</h2>
+                <p className="mt-1 text-[10px] text-[#5e6673]">{selectedContract.displaySymbol} · {timeframe} · đọc từng góc nhìn trong một màn hình riêng.</p>
+              </div>
+              <button type="button" onClick={() => navigateToDestination("chart")} className="ui-pressable rounded-[3px] border border-[#2b3139] px-3 py-2 text-[10px] font-medium text-[#b7bdc6] hover:text-[#eaecef]">Xem chart</button>
+            </div>
             {renderAnalysisPanel()}
           </section>
         )}
@@ -542,15 +737,61 @@ export default function TradingDashboard() {
 
         {(activeDestination === "futures" || activeDestination === "market" || activeDestination === "news" || activeDestination === "scanner" || activeDestination === "settings") && (
         <section id="extra-tools" className="ui-workspace-surface ui-app-screen-enter ui-motion-surface mx-auto max-w-6xl overflow-hidden border-x border-b border-[#2b3139] bg-[#181a20]">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2b3139] bg-[#111318] px-4 py-3"><div><h2 className="text-sm font-semibold text-[#eaecef]">{activeDestination === "futures" ? "Futures Demo" : activeDestination === "market" ? "Thị trường" : activeDestination === "news" ? "Tin tức thị trường" : activeDestination === "scanner" ? "Bộ quét" : "Cài đặt"}</h2><p className="mt-1 text-[10px] text-[#5e6673]">{workspaceDescription}</p></div><span className="rounded-[3px] border border-[#2b3139] bg-[#181a20] px-2 py-1 text-[9px] text-[#848e9c]">{selectedContract.displaySymbol} · {timeframe}</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2b3139] bg-[#111318] px-4 py-3">
+            <div>
+              <h2 className="text-sm font-semibold text-[#eaecef]">{activeDestination === "futures" ? "Futures Demo" : activeDestination === "market" ? "Thị trường" : activeDestination === "news" ? "Tin tức thị trường" : activeDestination === "scanner" ? "Bộ quét" : "Cài đặt"}</h2>
+              <p className="mt-1 text-[10px] text-[#5e6673]">{workspaceDescription}</p>
+            </div>
+            <span className="rounded-[3px] border border-[#2b3139] bg-[#181a20] px-2 py-1 text-[9px] text-[#848e9c]">{selectedContract.displaySymbol} · {timeframe}</span>
+          </div>
           <div id="signal-panel" role="region" aria-label={activeTab === "market" ? "Thị trường" : activeTab === "news" ? "Tin tức thị trường" : activeTab === "scanner" ? "Bộ quét" : activeTab === "futures" ? "Futures Demo" : "Cài đặt"} className="pb-8">
             <Suspense fallback={<ToolPanelFallback />}>
               <DashboardToolContent
               activeTab={activeTab}
-              market={{ pair: selectedPair, rsi, macd, recentVolume, averageVolume, premium: premiumIndex, ratio: longShortRatio, openInterest, ticker, classifyRsi, ichimokuSnapshot }}
-              scanner={{ results: scannerResults, progress: scannerProgress, running: scannerRunning, error: scannerError, notice: scannerNotice, onScan: () => { setActiveTab("scanner"); void scanMarket(); }, onCancel: cancelMarketScan, onSelect: selectScannerResult }}
-              news={{ articles: marketNews.articles, loading: marketNews.loading, error: marketNews.error, selectedSymbol: selectedContract.displaySymbol, symbolCounts: marketNews.symbolCounts, unreadCount: marketNews.unreadCount, isRead: marketNews.isRead, onRead: marketNews.markRead, onReadAll: marketNews.markAllRead, onRefresh: () => { void marketNews.refresh(); } }}
-              futures={{ apiSymbol: selectedContract.apiSymbol, displaySymbol: selectedContract.displaySymbol, baseAsset: selectedContract.baseAsset, quoteAsset: selectedContract.quoteAsset, markPrice: selectedPair.currentPrice, pricePrecision: selectedContract.pricePrecision, planPrefill: demoPlanPrefill }}
+              market={{
+                pair: selectedPair,
+                rsi,
+                macd,
+                recentVolume,
+                averageVolume,
+                premium: premiumIndex,
+                ratio: longShortRatio,
+                openInterest,
+                ticker,
+                classifyRsi,
+                ichimokuSnapshot,
+              }}
+              scanner={{
+                results: scannerResults,
+                progress: scannerProgress,
+                running: scannerRunning,
+                error: scannerError,
+                notice: scannerNotice,
+                onScan: () => { setActiveTab("scanner"); void scanMarket(); },
+                onCancel: cancelMarketScan,
+                onSelect: selectScannerResult,
+              }}
+              news={{
+                articles: marketNews.articles,
+                loading: marketNews.loading,
+                error: marketNews.error,
+                selectedSymbol: selectedContract.displaySymbol,
+                symbolCounts: marketNews.symbolCounts,
+                unreadCount: marketNews.unreadCount,
+                isRead: marketNews.isRead,
+                onRead: marketNews.markRead,
+                onReadAll: marketNews.markAllRead,
+                onRefresh: () => { void marketNews.refresh(); },
+              }}
+               futures={{
+                 apiSymbol: selectedContract.apiSymbol,
+                 displaySymbol: selectedContract.displaySymbol,
+                 baseAsset: selectedContract.baseAsset,
+                 quoteAsset: selectedContract.quoteAsset,
+                 markPrice: selectedPair.currentPrice,
+                 pricePrecision: selectedContract.pricePrecision,
+                 planPrefill: demoPlanPrefill,
+               }}
               settings={{
                 chartMode,
                 onChartModeChange: setChartMode,
@@ -583,6 +824,7 @@ export default function TradingDashboard() {
         </section>
         )}
       </div>
+
     </main>
   );
 }
