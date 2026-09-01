@@ -21,7 +21,7 @@ The later closed 1m candle at 1788266820000 reaches 4375.77, a +5.99 reaction, s
 
 ## XAUUSDT — DeMark S1 — FAIL
 DeMark S1 = 4391.575.
-First downward trade-level crossing is confirmed at 1788251224671 (4391.51 after 4391.59).
-Subsequent closed 1m candles do not reach 4396.575 before price continues materially lower, so this fixture is FAIL for the 5-point rule.
+The first downward trade-level crossing is confirmed at 1788251044005 as the aggTrade sequence moves from 4391.58 to 4391.56.
+The touch minute is excluded. In the fixture observation window, the highest eligible closed 1m candle reaches only 4393.79, a +2.215 reaction versus the +5 target at 4396.575, so this fixture is FAIL.
 
 These are empirical regression fixtures, not probability estimates and not evidence of a durable trading edge by themselves.

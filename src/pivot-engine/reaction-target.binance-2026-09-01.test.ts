@@ -63,10 +63,14 @@ describe("real Binance pivot reaction fixtures — 2026-09-01", () => {
   });
 
   it("classifies XAUUSDT DeMark S1 as FAIL for the 5-point rule", () => {
-    // DeMark S1 = 4391.575. aggTrades move from 4391.59 to 4391.51 at
-    // 1788251224671, proving a downward crossing.
+    // DeMark S1 = 4391.575. The first downward aggTrade crossing is the
+    // 4391.58 -> 4391.56 sequence at 1788251044005. The touch minute is
+    // present below but must be excluded from reaction confirmation.
     const level = 4_391.575;
     const result = evaluatePivotReactionTargetFromClosedCandles([
+      { timeMs: 1_788_251_040_000, high: 4_393.40, low: 4_389.43 },
+      { timeMs: 1_788_251_100_000, high: 4_393.79, low: 4_390.60 },
+      { timeMs: 1_788_251_160_000, high: 4_393.42, low: 4_389.71 },
       { timeMs: 1_788_251_220_000, high: 4_393.73, low: 4_391.51 },
       { timeMs: 1_788_251_280_000, high: 4_393.04, low: 4_388.00 },
       { timeMs: 1_788_251_340_000, high: 4_389.98, low: 4_388.10 },
@@ -81,10 +85,11 @@ describe("real Binance pivot reaction fixtures — 2026-09-01", () => {
       { timeMs: 1_788_251_880_000, high: 4_382.20, low: 4_376.32 },
       { timeMs: 1_788_251_940_000, high: 4_383.23, low: 4_377.58 },
       { timeMs: 1_788_252_000_000, high: 4_386.91, low: 4_380.25 },
-    ], level, "support", 1_788_251_224_671, getDefaultPivotReactionTargetPrice("XAUUSDT"), ONE_MINUTE);
+    ], level, "support", 1_788_251_044_005, getDefaultPivotReactionTargetPrice("XAUUSDT"), ONE_MINUTE);
 
     expect(result.success).toBe(false);
-    expect(result.maxReactionPrice).toBeLessThan(5);
+    expect(result.targetPrice).toBeCloseTo(4_396.575, 8);
+    expect(result.maxReactionPrice).toBeCloseTo(2.215, 8);
     expect(result.confirmedAtTimeMs).toBeNull();
   });
 });
