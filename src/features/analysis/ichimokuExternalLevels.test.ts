@@ -35,6 +35,29 @@ describe("Daily Pivot -> Ichimoku external levels", () => {
     expect(levels.map((level) => level.id)).toContain("pivot:2:r1");
   });
 
+  it("publishes only the three levels that DeMark actually defines", () => {
+    const demark: DailyPivotRecord = {
+      ...pivot,
+      method: "demark",
+      p: 106.5,
+      r1: 113,
+      s1: 103,
+      r2: undefined,
+      r3: undefined,
+      s2: undefined,
+      s3: undefined,
+    };
+    const levels = dailyPivotIchimokuExternalLevels(demark);
+    expect(levels.map((level) => level.id)).toEqual(["pivot:2:p", "pivot:2:r1", "pivot:2:s1"]);
+    expect(levels.map((level) => level.priceMin)).toEqual([106.5, 113, 103]);
+  });
+
+  it("includes Camarilla R4/S4 when those rails exist", () => {
+    const levels = dailyPivotIchimokuExternalLevels({ ...pivot, method: "camarilla", r4: 140, s4: 60 });
+    expect(levels.map((level) => level.id)).toContain("pivot:2:r4");
+    expect(levels.map((level) => level.id)).toContain("pivot:2:s4");
+  });
+
   it("returns no synthetic levels without a Daily Pivot record", () => {
     expect(dailyPivotIchimokuExternalLevels(null)).toEqual([]);
   });
