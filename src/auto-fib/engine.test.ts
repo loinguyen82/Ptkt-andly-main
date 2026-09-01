@@ -158,6 +158,30 @@ describe("Auto Fib engine state contract", () => {
     expect(delayed?.snapshotId).not.toBe(first?.snapshotId);
   });
 
+  it("keeps a structurally valid swing that is shorter than the old 2x distance gate", () => {
+    const shortSwingCandles: Candle[] = [
+      { time: 0, open: 9.5, high: 10, low: 9, close: 9.5, isClosed: true },
+      { time: 1, open: 8.5, high: 9, low: 8, close: 8.5, isClosed: true },
+      { time: 2, open: 6, high: 8, low: 4, close: 6, isClosed: true },
+      { time: 3, open: 8.5, high: 10, low: 7, close: 8.5, isClosed: true },
+      { time: 4, open: 9.5, high: 11, low: 8, close: 9.5, isClosed: true },
+      { time: 5, open: 12.5, high: 16, low: 9, close: 12.5, isClosed: true },
+      { time: 6, open: 10, high: 12, low: 8, close: 10, isClosed: true },
+      { time: 7, open: 9, high: 11, low: 7, close: 9, isClosed: true },
+      { time: 8, open: 8, high: 10, low: 6, close: 8, isClosed: true },
+    ];
+    const result = autoFibEngine.evaluate({
+      ...request,
+      candles: shortSwingCandles,
+      structuralProfile: { method: "distance-separated-extremes", candleDistance: 2, equalExtremePolicy: "keep-latest" },
+    });
+
+    expect(result.debug.selectedMove?.start.index).toBe(2);
+    expect(result.debug.selectedMove?.end.index).toBe(5);
+    expect(result.debug.selectedMove!.end.index - result.debug.selectedMove!.start.index).toBe(3);
+    expect(result.snapshot).not.toBeNull();
+  });
+
   it("rejects invalid market metadata before calculating", () => {
     expect(() => autoFibEngine.evaluate({ ...request, instrument: { ...request.instrument, tickSize: 0 } })).toThrow("tickSize");
   });
