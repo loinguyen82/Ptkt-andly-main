@@ -194,7 +194,7 @@ describe("useTrendlineAnalysis worker lifecycle", () => {
     const first = worker.messages.find(
       (message): message is Extract<WorkerRequest, { type: "ANALYZE" }> => message.type === "ANALYZE",
     )!;
-    expect(first.input.settings).toMatchObject({ reactionLeftBars: 5, reactionRightBars: 5 });
+    expect(first.input.settings).toEqual({ hlLength: 5 });
 
     rerender({ analysisRequest: request("BTCUSDT", "1H", "original") });
     await waitFor(() => expect(
@@ -203,7 +203,7 @@ describe("useTrendlineAnalysis worker lifecycle", () => {
     const second = worker.messages
       .filter((message): message is Extract<WorkerRequest, { type: "ANALYZE" }> => message.type === "ANALYZE")
       .at(-1)!;
-    expect(second.input.settings).toMatchObject({ reactionLeftBars: 13, reactionRightBars: 13 });
+    expect(second.input.settings).toEqual({ hlLength: 13 });
     expect(second.generation).not.toBe(first.generation);
     unmount();
   });
