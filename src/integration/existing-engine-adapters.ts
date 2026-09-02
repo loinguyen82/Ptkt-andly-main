@@ -36,7 +36,7 @@ export function adaptFib(snapshot: AutoFibSnapshot | null | undefined): AdapterR
 }
 export function adaptPivot(record: DailyPivotRecord | null | undefined, snapshotId = "pivot-current"): AdapterResult {
   if (!record) return { levels: [], evidence: [], objects: [] };
-  const entries = Object.entries({ p: record.p, r1: record.r1, r2: record.r2, r3: record.r3, s1: record.s1, s2: record.s2, s3: record.s3 });
+  const entries = Object.entries({ p: record.p, r1: record.r1, r2: record.r2, r3: record.r3, r4: record.r4, s1: record.s1, s2: record.s2, s3: record.s3, s4: record.s4 });
   const sourceFamilyKey = `PIVOT:${record.effectivePeriodId}`;
   const levels = entries.filter((entry): entry is [string, number] => Number.isFinite(entry[1])).map(([name, price]) => level(`pivot:${record.effectivePeriodId}:${name}`, "PIVOT", snapshotId, price, `Pivot ${name.toUpperCase()}`, name.startsWith("r") ? 0.55 : 0.6, sourceFamilyKey));
   return { levels, objects: levels.map((item) => ({ objectId: item.id, sourceEngine: "PIVOT", sourceSnapshotId: snapshotId, rendererKind: "LEVEL" })), evidence: levels.map((item) => ({ id: item.id, engineId: "PIVOT", engineSnapshotId: snapshotId, family: "PIVOT", direction: "NEUTRAL", strength: item.strength, independenceKey: evidenceIndependenceKey(item), plainReason: item.label, priceZone: item.zone })) };
