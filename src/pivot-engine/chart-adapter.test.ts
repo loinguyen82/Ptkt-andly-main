@@ -7,7 +7,7 @@ describe("pivot chart adapter visibility", () => {
   it("does not re-enable price labels after hide/show when labels are disabled", () => {
     const applyOptions = vi.fn();
     const priceLine = { applyOptions } as unknown as IPriceLine;
-    const createPriceLine = vi.fn(() => priceLine);
+    const createPriceLine = vi.fn((_options: unknown) => priceLine);
     const removePriceLine = vi.fn();
     const candleSeries = { createPriceLine, removePriceLine } as unknown as ISeriesApi<"Candlestick">;
     const adapter = createPivotChartAdapter(candleSeries);
