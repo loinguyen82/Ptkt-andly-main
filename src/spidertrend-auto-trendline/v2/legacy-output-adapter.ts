@@ -123,7 +123,7 @@ export function adaptTrendlineSnapshot(snapshot: TrendlineSnapshot, input: Legac
   const allLines = orderIds(snapshot.quality.allIds, byId);
   const moreLines = orderIds(snapshot.quality.moreIds, byId);
   const mostRelevantLines = orderIds(snapshot.quality.mostRelevantIds, byId);
-  const snapshotId = `v2:${input.symbol}:${input.timeframe}:${fingerprint({ profile: profile.id, drawingInput: profile.drawingInput, tickSize: input.tickSize, candles: input.candles, truthWindow: snapshot.truthWindow })}`;
+  const snapshotId = `v2:${input.symbol}:${input.timeframe}:${fingerprint({ profile, tickSize: input.tickSize, candles: input.candles, truthWindow: snapshot.truthWindow })}`;
   return {
     snapshotId,
     symbol: input.symbol,
