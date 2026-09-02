@@ -32,6 +32,12 @@ export function createMtfMarketIdentity(apiSymbol: string, timeframes: MtfTimefr
   };
 }
 
+function successfulReadIsFresh(successfulAt: number | undefined, now: number): boolean {
+  return successfulAt !== undefined
+    && Number.isFinite(successfulAt)
+    && now - successfulAt <= MTF_MARKET_MAX_AGE_MS;
+}
+
 export function isMtfMarketDataReadyFor(
   data: MtfMarketData,
   apiSymbol: string,
@@ -46,11 +52,8 @@ export function isMtfTimeframeFresh(
   timeframe: Timeframe,
   now = Date.now(),
 ): boolean {
-  const successfulAt = data.lastSuccessfulAt[timeframe];
   return data.status === "ready"
-    && successfulAt !== undefined
-    && Number.isFinite(successfulAt)
-    && now - successfulAt <= MTF_MARKET_MAX_AGE_MS;
+    && successfulReadIsFresh(data.lastSuccessfulAt[timeframe], now);
 }
 
 export function closedKlines(
@@ -126,8 +129,12 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
   const lowerLastSuccessfulAt = lowerSeries.lastSuccessfulAt;
   const primaryLastSuccessfulAt = primarySeries.lastSuccessfulAt;
   const higherLastSuccessfulAt = higherSeries.lastSuccessfulAt;
+  const lowerHistoryRevision = lowerSeries.historyRevision;
+  const primaryHistoryRevision = primarySeries.historyRevision;
+  const higherHistoryRevision = higherSeries.historyRevision;
 
   return useMemo(() => {
+    const now = Date.now();
     const entries = [
       { role: "lower" as const, timeframe: lower, status: lowerStatus, lastSuccessfulAt: lowerLastSuccessfulAt, closed: lowerClosed },
       { role: "primary" as const, timeframe: primary, status: primaryStatus, lastSuccessfulAt: primaryLastSuccessfulAt, closed: primaryClosed },
@@ -136,17 +143,35 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
     const next: MtfMarketData = {
       identity,
       status: entries.every(({ status }) => status === "ready" || status === "error") ? "ready" : "loading",
-      lower: lowerClosed,
-      primary: primaryClosed,
-      higher: higherClosed,
+      lower: [],
+      primary: [],
+      higher: [],
       missing: [],
       lastSuccessfulAt: {},
     };
     const missing = next.missing as Timeframe[];
-    for (const { role, timeframe, lastSuccessfulAt } of entries) {
+    for (const { role, timeframe, lastSuccessfulAt, closed } of entries) {
       if (lastSuccessfulAt !== undefined) next.lastSuccessfulAt[timeframe] = lastSuccessfulAt;
+      next[role] = successfulReadIsFresh(lastSuccessfulAt, now) ? closed : [];
       if (!next[role].length && !missing.includes(timeframe)) missing.push(timeframe);
     }
     return next;
-  }, [higher, higherClosed, higherLastSuccessfulAt, higherStatus, identity, lower, lowerClosed, lowerLastSuccessfulAt, lowerStatus, primary, primaryClosed, primaryLastSuccessfulAt, primaryStatus]);
+  }, [
+    higher,
+    higherClosed,
+    higherHistoryRevision,
+    higherLastSuccessfulAt,
+    higherStatus,
+    identity,
+    lower,
+    lowerClosed,
+    lowerHistoryRevision,
+    lowerLastSuccessfulAt,
+    lowerStatus,
+    primary,
+    primaryClosed,
+    primaryHistoryRevision,
+    primaryLastSuccessfulAt,
+    primaryStatus,
+  ]);
 }
