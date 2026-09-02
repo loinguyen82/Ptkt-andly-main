@@ -1,3 +1,5 @@
+import type { AutomatedAnalysisType } from "@/analysis-settings/automated-analysis-type";
+import { automatedAnalysisDistance } from "@/analysis-settings/automated-analysis-type";
 import type { BinanceFuturesKline } from "@/api/binanceFutures";
 import type { ConfluenceSourceLevel } from "@/confluence";
 import type { DailyPivotRecord } from "@/pivot-engine";
@@ -13,6 +15,8 @@ export interface TrendlineAnalysisRequest {
   pivotRecord?: DailyPivotRecord;
   ichimokuLevels?: readonly number[];
   drawingInput?: "WICK" | "BODY";
+  /** Shared Trends/Auto Fib sensitivity selection. */
+  analysisType?: AutomatedAnalysisType;
 }
 
 export interface TrendlineAnalysis {
@@ -75,12 +79,24 @@ export function trendlineConfluenceSources(output: EngineOutput): ConfluenceSour
 }
 
 export function buildTrendlineEngineInput(request: TrendlineAnalysisRequest): EngineInput {
+  const analysisDistance = request.analysisType
+    ? automatedAnalysisDistance(request.analysisType, request.timeframe)
+    : undefined;
   return {
     symbol: request.symbol,
     timeframe: request.timeframe,
     candles: request.klines.map((kline) => autoTrendlineCandle(kline, request.drawingInput)),
     tickSize: request.tickSize,
     drawingInput: request.drawingInput ?? "WICK",
+    ...(analysisDistance === undefined ? {} : {
+      // TrendSpider's public HH/LL control describes the extrema window used
+      // to find base points. In V1 that owner is reactionLeft/RightBars; V1
+      // hlLength is a different invariant (minimum distance between anchors).
+      settings: {
+        reactionLeftBars: analysisDistance,
+        reactionRightBars: analysisDistance,
+      },
+    }),
   };
 }
 
