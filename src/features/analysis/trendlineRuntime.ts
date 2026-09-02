@@ -12,24 +12,18 @@ export interface TrendlineRuntimeRequest {
   v2Analyzer?: (candles: readonly V2Candle[], window: TruthWindow, profile: TrendlineEngineProfile) => TrendlineSnapshot;
 }
 
-function configuredReactionRadius(input: EngineInput): number | undefined {
-  const left = input.settings?.reactionLeftBars;
-  const right = input.settings?.reactionRightBars;
-  return Number.isInteger(left)
-    && Number.isInteger(right)
-    && left! > 0
-    && left === right
-    ? left
-    : undefined;
+function configuredBasePointDistance(input: EngineInput): number | undefined {
+  const hlLength = input.settings?.hlLength;
+  return Number.isInteger(hlLength) && hlLength! > 0 ? hlLength : undefined;
 }
 
 function v2Profile(input: EngineInput): TrendlineEngineProfile {
   const tickTolerance = Math.max(Number.EPSILON, input.tickSize * 0.5);
-  const reactionRadius = configuredReactionRadius(input) ?? SPIDERTREND_CANONICAL_V2.reaction.hlLength;
+  const hlLength = configuredBasePointDistance(input) ?? SPIDERTREND_CANONICAL_V2.reaction.hlLength;
   return {
     ...SPIDERTREND_CANONICAL_V2,
     drawingInput: input.drawingInput ?? "WICK",
-    reaction: { ...SPIDERTREND_CANONICAL_V2.reaction, hlLength: reactionRadius },
+    reaction: { ...SPIDERTREND_CANONICAL_V2.reaction, hlLength },
     touch: { comparator: "EPSILON", epsilon: tickTolerance },
     quality: { ...SPIDERTREND_CANONICAL_V2.quality, moreFraction: 0.10 },
     proximity: { ...SPIDERTREND_CANONICAL_V2.proximity, backfill: "SCAN_AND_FILL" },
