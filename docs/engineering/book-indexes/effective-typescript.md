@@ -1,0 +1,105 @@
+# Effective TypeScript, 2nd Edition — Deep Source Index
+
+- Expected Library filename: `effective-typescript.md`
+- Source line count: 16,308
+- SHA-256: `3f3668ab117c7d47d3504d594bc1e9c14c9b02fb9cb33ec9e2eb7ce364a29d41`
+- Verified source edition: Second Edition (May 2024).
+
+Read only after `RULE_ROUTER.md` and `ENGINEERING_BIBLE.md` indicate deeper TypeScript reasoning is needed.
+Search the exact heading in the same-named Library file, then read only that item/chapter slice.
+
+## Chapters and Items
+
+- L423: Chapter 1. Getting to Know TypeScript
+- L433: Item 1: Understand the Relationship Between TypeScript and JavaScript
+- L629: Item 2: Know Which TypeScript Options You’re Using
+- L794: Item 3: Understand That Code Generation Is Independent of Types
+- L1068: Item 4: Get Comfortable with Structural Typing
+- L1260: Item 5: Limit Use of the any Type
+- L1396: Chapter 2. TypeScript’s Type System
+- L1402: Item 6: Use Your Editor to Interrogate and Explore the Type System
+- L1602: Item 7: Think of Types as Sets of Values
+- L1890: Item 8: Know How to Tell Whether a Symbol Is in the Type Space or Value Space
+- L2088: Item 9: Prefer Type Annotations to Type Assertions
+- L2268: Item 10: Avoid Object Wrapper Types (String, Number, Boolean, Symbol, BigInt)
+- L2383: Item 11: Distinguish Excess Property Checking from Type Checking
+- L2522: Item 12: Apply Types to Entire Function Expressions When Possible
+- L2683: Item 13: Know the Differences Between type and interface
+- L2954: Item 14: Use readonly to Avoid Errors Associated with Mutation
+- L3189: Item 15: Use Type Operations and Generic Types to Avoid Repeating Yourself
+- L3622: Item 16: Prefer More Precise Alternatives to Index Signatures
+- L3840: Item 17: Avoid Numeric Index Signatures
+- L3959: Chapter 3. Type Inference and Control Flow Analysis
+- L3969: Item 18: Avoid Cluttering Your Code with Inferable Types
+- L4283: Item 19: Use Different Variables for Different Types
+- L4368: Item 20: Understand How a Variable Gets Its Type
+- L4579: Item 21: Create Objects All at Once
+- L4707: Item 22: Understand Type Narrowing
+- L4922: Item 23: Be Consistent in Your Use of Aliases
+- L5080: Item 24: Understand How Context Is Used in Type Inference
+- L5268: Item 25: Understand Evolving Types
+- L5413: Item 26: Use Functional Constructs and Libraries to Help Types Flow
+- L5602: Item 27: Use async Functions Instead of Callbacks to Improve Type Flow
+- L5835: Item 28: Use Classes and Currying to Create New Inference Sites
+- L6002: Chapter 4. Type Design
+- L6014: Item 29: Prefer Types That Always Represent Valid States
+- L6229: Item 30: Be Liberal in What You Accept and Strict in What You Produce
+- L6420: Item 31: Don’t Repeat Type Information in Documentation
+- L6494: Item 32: Avoid Including null or undefined in Type Aliases
+- L6558: Item 33: Push Null Values to the Perimeter of Your Types
+- L6721: Item 34: Prefer Unions of Interfaces to Interfaces with Unions
+- L6909: Item 35: Prefer More Precise Alternatives to String Types
+- L7091: Item 36: Use a Distinct Type for Special Values
+- L7209: Item 37: Limit the Use of Optional Properties
+- L7350: Item 38: Avoid Repeated Parameters of the Same Type
+- L7425: Item 39: Prefer Unifying Types to Modeling Differences
+- L7506: Item 40: Prefer Imprecise Types to Inaccurate Types
+- L7690: Item 41: Name Types Using the Language of Your Problem Domain
+- L7790: Item 42: Avoid Types Based on Anecdotal Data
+- L7969: Chapter 5. Unsoundness and the any Type
+- L7977: Item 43: Use the Narrowest Possible Scope for any Types
+- L8103: Item 44: Prefer More Precise Variants of any to Plain any
+- L8197: Item 45: Hide Unsafe Type Assertions in Well-Typed Functions
+- L8384: Item 46: Use unknown Instead of any for Values with an Unknown Type
+- L8543: Item 47: Prefer Type-Safe Approaches to Monkey Patching
+- L8710: Item 48: Avoid Soundness Traps
+- L9064: Item 49: Track Your Type Coverage to Prevent Regressions in Type Safety
+- L9143: Chapter 6. Generics and Type-Level Programming
+- L9157: Item 50: Think of Generics as Functions Between Types
+- L9367: Item 51: Avoid Unnecessary Type Parameters
+- L9635: Item 52: Prefer Conditional Types to Overload Signatures
+- L9767: Item 53: Know How to Control the Distribution of Unions over Conditional Types
+- L9956: Item 54: Use Template Literal Types to Model DSLs and Relationships Between Strings
+- L10211: Item 55: Write Tests for Your Types
+- L10553: Item 56: Pay Attention to How Types Display
+- L10716: Item 57: Prefer Tail-Recursive Generic Types
+- L10858: Item 58: Consider Codegen as an Alternative to Complex Types
+- L10985: Chapter 7. TypeScript Recipes
+- L10991: Item 59: Use Never Types to Perform Exhaustiveness Checking
+- L11254: Item 60: Know How to Iterate Over Objects
+- L11411: Item 61: Use Record Types to Keep Values in Sync
+- L11553: Item 62: Use Rest Parameters and Tuple Types to Model Variadic Functions
+- L11688: Item 63: Use Optional Never Properties to Model Exclusive Or
+- L11820: Item 64: Consider Brands for Nominal Typing
+- L11960: Chapter 8. Type Declarations and @types
+- L11966: Item 65: Put TypeScript and @types in devDependencies
+- L12035: Item 66: Understand the Three Versions Involved in Type Declarations
+- L12140: Item 67: Export All Types That Appear in Public APIs
+- L12177: Item 68: Use TSDoc for API Comments
+- L12310: Item 69: Provide a Type for this in Callbacks if It’s Part of Their API
+- L12502: Item 70: Mirror Types to Sever Dependencies
+- L12610: Item 71: Use Module Augmentation to Improve Types
+- L12770: Chapter 9. Writing and Running Your Code
+- L12774: Item 72: Prefer ECMAScript Features to TypeScript Features
+- L13082: Item 73: Use Source Maps to Debug TypeScript
+- L13222: Item 74: Know How to Reconstruct Types at Runtime
+- L13412: Item 75: Understand the DOM Hierarchy
+- L13637: Item 76: Create an Accurate Model of Your Environment
+- L13730: Item 77: Understand the Relationship Between Type Checking and Unit Testing
+- L13872: Item 78: Pay Attention to Compiler
+- L14115: Chapter 10. Modernization and Migration
+- L14131: Item 79: Write Modern JavaScript
+- L14266: Item 80: Use @ts-check and JSDoc to Experiment with TypeScript
+- L14449: Item 81: Use allowJs to Mix TypeScript and JavaScript
+- L14503: Item 82: Convert Module by Module Up Your Dependency Graph
+- L14707: Item 83: Don’t Consider Migration Complete Until You Enable noImplicitAny
