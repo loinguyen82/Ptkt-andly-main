@@ -281,7 +281,8 @@ export default function TradingDashboard() {
     pivotRecord: currentPivotRecord,
     ichimokuLevels,
     drawingInput: trendlineSettings.drawingInput,
-  }), [currentPivotRecord, ichimokuLevels, klines, selectedContract.displaySymbol, selectedContract.tickSize, timeframe, trendlineSettings.drawingInput]);
+    analysisType: trendlineSettings.analysisType,
+  }), [currentPivotRecord, ichimokuLevels, klines, selectedContract.displaySymbol, selectedContract.tickSize, timeframe, trendlineSettings.analysisType, trendlineSettings.drawingInput]);
   const trendlineAnalysis = useTrendlineAnalysis(trendlineRequest);
   const otherTimeframeFibSources = useMemo(() => {
     if (!mtfMarketReady) return [];

@@ -33,8 +33,9 @@ function prepareNativeTrendlineRequest(
   tickSize: number,
   klines: TrendlineAnalysisRequest["klines"],
   drawingInput: TrendlineAnalysisRequest["drawingInput"],
+  analysisType: TrendlineAnalysisRequest["analysisType"],
 ) {
-  return prepareTrendlineWorkerAnalysis({ symbol, timeframe, tickSize, klines, drawingInput });
+  return prepareTrendlineWorkerAnalysis({ symbol, timeframe, tickSize, klines, drawingInput, analysisType });
 }
 
 /**
@@ -52,8 +53,9 @@ export function useTrendlineAnalysis(request: TrendlineAnalysisRequest): Trendli
       request.tickSize,
       request.klines,
       request.drawingInput,
+      request.analysisType,
     ),
-    [request.drawingInput, request.klines, request.symbol, request.tickSize, request.timeframe],
+    [request.analysisType, request.drawingInput, request.klines, request.symbol, request.tickSize, request.timeframe],
   );
   // A live ticker/forming-bar or external-confluence update can supply a new
   // request object without changing closed-bar engine input. Reuse the prior

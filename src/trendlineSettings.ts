@@ -1,4 +1,6 @@
-export type TrendAnalysisType = "enhanced" | "standard" | "original";
+import type { AutomatedAnalysisType } from "@/analysis-settings/automated-analysis-type";
+
+export type TrendAnalysisType = AutomatedAnalysisType;
 
 export interface TrendlineUiSettings {
   analysisType: TrendAnalysisType;

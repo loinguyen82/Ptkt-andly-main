@@ -21,6 +21,24 @@ describe("Trendline V2-first runtime", () => {
     expect(output.diagnostics.warnings).toContain("V2_NO_CONFIRMED_LINES");
   });
 
+  it("passes the configured H/L base-point distance into the V2 profile", () => {
+    let observedHlLength: number | undefined;
+    const configured = {
+      ...input(21),
+      settings: { hlLength: 3 },
+    };
+    const output = analyzeTrendlineRuntime({
+      input: configured,
+      v2Analyzer: (_candles, _window, profile) => {
+        observedHlLength = profile.reaction.hlLength;
+        throw new Error("captured profile");
+      },
+    });
+
+    expect(observedHlLength).toBe(3);
+    expect(output.engineVersion).toBe("V1_FALLBACK");
+  });
+
   it("falls back to V1 only when V2 throws and labels the output", () => {
     const output = analyzeTrendlineRuntime({
       input: input(21),

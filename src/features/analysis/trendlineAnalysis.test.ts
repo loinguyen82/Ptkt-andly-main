@@ -115,6 +115,21 @@ describe("buildTrendlineAnalysis", () => {
     expect(buildTrendlineEngineInput(legacyPresentationRequest).settings).toBeUndefined();
   });
 
+  it("maps Analysis Type to the Trendline base-point H/L distance", () => {
+    const enhanced = buildTrendlineEngineInput({ ...request, analysisType: "enhanced" });
+    const standard = buildTrendlineEngineInput({ ...request, analysisType: "standard" });
+    const original = buildTrendlineEngineInput({ ...request, analysisType: "original" });
+
+    expect(enhanced.settings).toEqual({ hlLength: 3 });
+    expect(standard.settings).toEqual({ hlLength: 6 });
+    expect(original.settings).toEqual({ hlLength: 12 });
+  });
+
+  it("uses the shared 1H Analysis Type profile", () => {
+    expect(buildTrendlineEngineInput({ ...request, timeframe: "1H", analysisType: "standard" }).settings)
+      .toEqual({ hlLength: 8 });
+  });
+
   it("emits the current projected price once per most-relevant line", () => {
     const analysis = buildTrendlineAnalysis(request);
     expect(analysis.trendlineSources).toHaveLength(
