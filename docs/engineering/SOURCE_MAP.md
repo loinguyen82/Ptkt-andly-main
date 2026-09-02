@@ -2,9 +2,16 @@
 
 This map records which deeper source to consult when `ENGINEERING_BIBLE.md` is not sufficient. The books provide engineering principles; they do not define TrendSpider product behavior.
 
-**Source audit baseline:** 2026-09-02.
+**Source audit baseline:** 2026-09-03.
+
+Before opening a full book, read `BOOK_SOURCE_MANIFEST.md` and the matching file under `book-indexes/`. Those files identify the exact user-supplied Markdown filename, source quality/edition, checksum and chapter/item headings to retrieve from ChatGPT File Library.
 
 ## Code Complete, 2nd Edition — Steve McConnell
+
+Current deep-source file:
+
+- Library filename: `code-complete.md`
+- Index: `book-indexes/code-complete.md`
 
 Use for:
 
@@ -17,7 +24,13 @@ Use for:
 
 PTKT relevance: engine implementation clarity, provider/parser boundaries, chart adapters, defensive runtime checks, targeted optimization.
 
-## Refactoring, 2nd Edition — Martin Fowler
+## Refactoring — Martin Fowler
+
+Current user-supplied deep-source file:
+
+- Library filename: `refactoring.md`
+- Index: `book-indexes/refactoring.md`
+- Verified supplied edition: original/first-edition structure, not the 2018 second edition.
 
 Use for:
 
@@ -29,7 +42,14 @@ Use for:
 
 PTKT relevance: separating engine/presentation responsibilities, reducing coupling without changing formulas, safely reorganizing large UI/engine modules.
 
+When citing or reasoning from the current Library copy, do not call it the second edition. If a second-edition source is supplied later, update `BOOK_SOURCE_MANIFEST.md` and this index before treating it as the current deep source.
+
 ## Effective TypeScript, 2nd Edition — Dan Vanderkam
+
+Current deep-source file:
+
+- Library filename: `effective-typescript.md`
+- Index: `book-indexes/effective-typescript.md`
 
 Especially relevant areas:
 
@@ -43,7 +63,14 @@ Especially relevant areas:
 
 PTKT relevance: market/provider DTOs, analysis engine result unions, optional/partial evidence, browser/Cloudflare boundaries.
 
-## Designing Data-Intensive Applications, 1st Edition — Martin Kleppmann
+## Designing Data-Intensive Applications — Martin Kleppmann
+
+Current user-supplied deep-source file:
+
+- Library filename: `designing-data-intensive-applications.md`
+- Index: `book-indexes/designing-data-intensive-applications.md`
+- Source identifies itself as a first-edition early-release/unfinalized export.
+- Available Markdown ends with Chapter 11, `Stream Processing`; final-edition Chapter 12 is not present.
 
 Use for:
 
@@ -56,7 +83,14 @@ Use for:
 
 PTKT relevance: Futures Demo/Supabase authoritative state, idempotent mutations, replay/event ordering, provider failure behavior and snapshot consistency.
 
+Do not claim full final-edition DDIA coverage from this supplied Markdown. If a decision needs material outside its available chapters, use an authorized current source or state that the deeper source is unavailable.
+
 ## Software Engineering at Google
+
+Current deep-source file:
+
+- Library filename: `software-engineering-at-google.md`
+- Index: `book-indexes/software-engineering-at-google.md`
 
 Official online edition:
 
@@ -73,6 +107,25 @@ Use for:
 - API evolution and maintainability.
 
 PTKT relevance: keeping `AGENTS.md` and this Bible canonical, preserving small diffs, choosing stable test contracts, maintaining changeability without speculative architecture.
+
+Prefer the current official Abseil edition when freshness or exact public wording matters; use the supplied Markdown for stable targeted reading.
+
+## Deep-source retrieval protocol
+
+Normal coding tasks use the distilled Bible first. When deeper reading is genuinely needed:
+
+```text
+root cause known
+  -> RULE_ROUTER.md
+  -> relevant ENGINEERING_BIBLE.md rules
+  -> choose source in this SOURCE_MAP
+  -> BOOK_SOURCE_MANIFEST.md
+  -> matching book-indexes/<book>.md
+  -> search exact Library filename + exact chapter/item heading
+  -> read only the smallest relevant section
+```
+
+If the expected Library file cannot be retrieved, do not claim to have read it. Continue with the distilled rules/current official sources where sufficient, and explicitly report that the deeper book source was unavailable when it materially limits the decision.
 
 ## Current TrendSpider first-party material
 
