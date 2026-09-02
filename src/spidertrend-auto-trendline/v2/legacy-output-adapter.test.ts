@@ -99,6 +99,35 @@ describe("Trendline V2 legacy output adapter", () => {
     expect(output.mostRelevantLines[0]?.membership.inMostRelevant).toBe(true);
   });
 
+  it("includes effective V2 profile configuration in snapshot identity", () => {
+    const enhancedProfile = {
+      ...SPIDERTREND_CANONICAL_V2,
+      reaction: { ...SPIDERTREND_CANONICAL_V2.reaction, hlLength: 3 },
+    };
+    const originalProfile = {
+      ...SPIDERTREND_CANONICAL_V2,
+      reaction: { ...SPIDERTREND_CANONICAL_V2.reaction, hlLength: 12 },
+    };
+    const currentSnapshot = snapshot([]);
+
+    const enhanced = adaptTrendlineSnapshot(currentSnapshot, {
+      symbol: "BTCUSDT",
+      timeframe: "1H",
+      tickSize: 0.1,
+      candles,
+      profile: enhancedProfile,
+    });
+    const original = adaptTrendlineSnapshot(currentSnapshot, {
+      symbol: "BTCUSDT",
+      timeframe: "1H",
+      tickSize: 0.1,
+      candles,
+      profile: originalProfile,
+    });
+
+    expect(enhanced.snapshotId).not.toBe(original.snapshotId);
+  });
+
   it("keeps a valid empty V2 snapshot empty", () => {
     const output = adaptTrendlineSnapshot(snapshot([]), {
       symbol: "BTCUSDT",
