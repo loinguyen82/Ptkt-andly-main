@@ -368,12 +368,8 @@ function assertUsableKlinePage(
   payload: readonly unknown[],
   parsed: FuturesKlineParseResult,
 ): void {
-  if (
-    payload.length > 0
-    && parsed.klines.length === 0
-    && parsed.diagnostics.malformedRows === payload.length
-  ) {
-    throw new Error("Dữ liệu nến Binance Futures không chứa hàng hợp lệ.");
+  if (payload.length > 0 && parsed.diagnostics.malformedRows > 0) {
+    throw new Error("Dữ liệu nến Binance Futures chứa hàng không hợp lệ.");
   }
 }
 
