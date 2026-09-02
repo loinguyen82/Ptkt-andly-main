@@ -89,13 +89,10 @@ export function buildTrendlineEngineInput(request: TrendlineAnalysisRequest): En
     tickSize: request.tickSize,
     drawingInput: request.drawingInput ?? "WICK",
     ...(analysisDistance === undefined ? {} : {
-      // TrendSpider's public HH/LL control describes the extrema window used
-      // to find base points. In V1 that owner is reactionLeft/RightBars; V1
-      // hlLength is a different invariant (minimum distance between anchors).
-      settings: {
-        reactionLeftBars: analysisDistance,
-        reactionRightBars: analysisDistance,
-      },
+      // TrendSpider documents Analysis Type/Base Points as changing the H/L
+      // candle distance used to build candidate trendlines. V1 owns that
+      // contract in hlLength; its separate reaction windows stay unchanged.
+      settings: { hlLength: analysisDistance },
     }),
   };
 }
