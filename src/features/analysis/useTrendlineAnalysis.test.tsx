@@ -64,12 +64,14 @@ const closedCandle: BinanceFuturesKline = {
 function request(
   symbol = "BTCUSDT",
   timeframe = "1H",
+  analysisType?: TrendlineAnalysisRequest["analysisType"],
 ): TrendlineAnalysisRequest {
   return {
     symbol,
     timeframe,
     tickSize: 0.1,
     klines: [closedCandle],
+    ...(analysisType ? { analysisType } : {}),
   };
 }
 
@@ -170,6 +172,39 @@ describe("useTrendlineAnalysis worker lifecycle", () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(result.current.output.snapshotId).toBe("fresh-eth"));
+    unmount();
+  });
+
+  it("starts a new worker generation when Analysis Type changes", async () => {
+    vi.stubGlobal("Worker", FakeBrowserWorker);
+    const { rerender, unmount } = renderHook(
+      ({ analysisRequest }) => useTrendlineAnalysis(analysisRequest),
+      { initialProps: { analysisRequest: request("BTCUSDT", "1H", "enhanced") } },
+    );
+    await waitFor(() => expect(FakeBrowserWorker.instances).toHaveLength(1));
+    const worker = FakeBrowserWorker.instances[0];
+
+    await act(async () => {
+      worker.emitMessage({ type: "READY" });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(
+      worker.messages.filter((message) => message.type === "ANALYZE"),
+    ).toHaveLength(1));
+    const first = worker.messages.find(
+      (message): message is Extract<WorkerRequest, { type: "ANALYZE" }> => message.type === "ANALYZE",
+    )!;
+    expect(first.input.settings).toMatchObject({ reactionLeftBars: 5, reactionRightBars: 5 });
+
+    rerender({ analysisRequest: request("BTCUSDT", "1H", "original") });
+    await waitFor(() => expect(
+      worker.messages.filter((message) => message.type === "ANALYZE"),
+    ).toHaveLength(2));
+    const second = worker.messages
+      .filter((message): message is Extract<WorkerRequest, { type: "ANALYZE" }> => message.type === "ANALYZE")
+      .at(-1)!;
+    expect(second.input.settings).toMatchObject({ reactionLeftBars: 13, reactionRightBars: 13 });
+    expect(second.generation).not.toBe(first.generation);
     unmount();
   });
 
