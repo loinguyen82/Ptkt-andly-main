@@ -21,21 +21,21 @@ describe("Trendline V2-first runtime", () => {
     expect(output.diagnostics.warnings).toContain("V2_NO_CONFIRMED_LINES");
   });
 
-  it("passes the configured symmetric HH/LL radius into the V2 profile", () => {
-    let observedRadius: number | undefined;
+  it("passes the configured H/L base-point distance into the V2 profile", () => {
+    let observedHlLength: number | undefined;
     const configured = {
       ...input(21),
-      settings: { reactionLeftBars: 3, reactionRightBars: 3 },
+      settings: { hlLength: 3 },
     };
     const output = analyzeTrendlineRuntime({
       input: configured,
       v2Analyzer: (_candles, _window, profile) => {
-        observedRadius = profile.reaction.hlLength;
+        observedHlLength = profile.reaction.hlLength;
         throw new Error("captured profile");
       },
     });
 
-    expect(observedRadius).toBe(3);
+    expect(observedHlLength).toBe(3);
     expect(output.engineVersion).toBe("V1_FALLBACK");
   });
 
