@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { adaptIchimoku, adaptTrendline } from "./existing-engine-adapters";
+import { adaptFib, adaptIchimoku, adaptPivot, adaptTrendline } from "./existing-engine-adapters";
+import { clusterLevels } from "./four-tab-snapshot-v2";
 import { IchimokuRuleEngine, type Candle as IchimokuCandle } from "@/spidertrend-ichimoku";
 import type { EngineOutput, Trendline } from "@/spidertrend-auto-trendline";
+import type { AutoFibSnapshot } from "@/auto-fib";
+import type { DailyPivotRecord } from "@/pivot-engine";
 
 function line(id: string, tradeEligible: boolean): Trendline {
   return {
@@ -48,6 +51,51 @@ function ichimokuCandles(count = 160): IchimokuCandle[] {
   });
 }
 
+function fibSnapshot(): AutoFibSnapshot {
+  return {
+    snapshotId: "fib-snapshot",
+    anchorVersion: 1,
+    symbol: "BTCUSDT",
+    timeframe: "1H",
+    profile: { analysisType: "standard", profileVersion: "test" },
+    input: "wick",
+    orientation: "movement-direction",
+    direction: "bullish",
+    start: { index: 0, time: 0, price: 100, kind: "low", confirmedAtIndex: 0 },
+    end: { index: 1, time: 1, price: 110, kind: "high", confirmedAtIndex: 1 },
+    levels: [
+      { ratio: 0.618, rawPrice: 105, displayPrice: 105, role: "retracement" },
+      { ratio: 0.65, rawPrice: 105.05, displayPrice: 105.05, role: "retracement" },
+    ],
+    calculatedAt: 1,
+    sourceBarCutoffIndex: 1,
+    completionPolicyId: "test",
+  };
+}
+
+function pivotRecord(): DailyPivotRecord {
+  return {
+    symbol: "BTCUSDT",
+    referencePeriodId: "2026-08-28",
+    effectivePeriodId: "2026-08-29",
+    referenceStartTimeMs: 0,
+    effectiveFromMs: 1,
+    referenceHigh: 110,
+    referenceLow: 90,
+    referenceClose: 100,
+    referenceMode: "provider-daily",
+    nonCanonical: false,
+    sessionMode: "native",
+    p: 100,
+    r1: 100.05,
+    r2: 120,
+    r3: 130,
+    s1: 99.95,
+    s2: 80,
+    s3: 70,
+  };
+}
+
 describe("trendline Four-tab adapter", () => {
   it("excludes unconfirmed two-anchor candidates from route evidence", () => {
     const output: EngineOutput = {
@@ -63,6 +111,27 @@ describe("trendline Four-tab adapter", () => {
     const adapted = adaptTrendline(output);
     expect(adapted.levels.map((item) => item.id)).toEqual(["trendline:1H:confirmed"]);
     expect(adapted.objects.map((item) => item.objectId)).toEqual(["trendline:1H:confirmed"]);
+  });
+});
+
+describe("protected-source Composer independence", () => {
+  it("counts nearby Fib ratios as one Composer source without merging their evidence identities", () => {
+    const adapted = adaptFib(fibSnapshot());
+    expect(new Set(adapted.levels.map((item) => item.independenceKey)).size).toBe(1);
+    expect(new Set(adapted.evidence.map((item) => item.independenceKey)).size).toBe(adapted.evidence.length);
+
+    const clusters = clusterLevels(adapted.levels, 0.1);
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].independentSourceCount).toBe(1);
+  });
+
+  it("counts one Pivot period as one Composer source", () => {
+    const adapted = adaptPivot(pivotRecord(), "pivot-snapshot");
+    expect(new Set(adapted.levels.map((item) => item.independenceKey)).size).toBe(1);
+    expect(new Set(adapted.evidence.map((item) => item.independenceKey)).size).toBe(adapted.evidence.length);
+
+    const nearCenter = clusterLevels(adapted.levels, 0.1).find((cluster) => cluster.members.some((item) => item.id.endsWith(":p")));
+    expect(nearCenter?.independentSourceCount).toBe(1);
   });
 });
 
@@ -89,5 +158,7 @@ describe("Ichimoku Four-tab adapter", () => {
     expect(cloud?.zone).toEqual({ low: cloudLower, high: cloudUpper });
     expect(adapted.objects.find((item) => item.objectId === cloud?.id)?.rendererKind).toBe("ZONE");
     expect(adapted.evidence.find((item) => item.id === cloud?.id)?.priceZone).toEqual(cloud?.zone);
+    expect(new Set(adapted.levels.map((item) => item.independenceKey)).size).toBe(1);
+    expect(new Set(adapted.evidence.map((item) => item.independenceKey)).size).toBe(adapted.evidence.length);
   });
 });
