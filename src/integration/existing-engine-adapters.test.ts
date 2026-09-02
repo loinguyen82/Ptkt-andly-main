@@ -76,6 +76,7 @@ function fibSnapshot(): AutoFibSnapshot {
 function pivotRecord(): DailyPivotRecord {
   return {
     symbol: "BTCUSDT",
+    method: "camarilla",
     referencePeriodId: "2026-08-28",
     effectivePeriodId: "2026-08-29",
     referenceStartTimeMs: 0,
@@ -90,9 +91,11 @@ function pivotRecord(): DailyPivotRecord {
     r1: 100.05,
     r2: 120,
     r3: 130,
+    r4: 140,
     s1: 99.95,
     s2: 80,
     s3: 70,
+    s4: 60,
   };
 }
 
@@ -132,6 +135,22 @@ describe("protected-source Composer independence", () => {
 
     const nearCenter = clusterLevels(adapted.levels, 0.1).find((cluster) => cluster.members.some((item) => item.id.endsWith(":p")));
     expect(nearCenter?.independentSourceCount).toBe(1);
+  });
+
+  it("publishes Camarilla R4 and S4 to the Four-tab level set", () => {
+    const adapted = adaptPivot(pivotRecord(), "pivot-snapshot");
+    expect(adapted.levels.map((item) => item.id)).toEqual(expect.arrayContaining([
+      "pivot:2026-08-29:r4",
+      "pivot:2026-08-29:s4",
+    ]));
+    expect(adapted.objects.map((item) => item.objectId)).toEqual(expect.arrayContaining([
+      "pivot:2026-08-29:r4",
+      "pivot:2026-08-29:s4",
+    ]));
+    expect(adapted.evidence.map((item) => item.id)).toEqual(expect.arrayContaining([
+      "pivot:2026-08-29:r4",
+      "pivot:2026-08-29:s4",
+    ]));
   });
 });
 
