@@ -11,6 +11,7 @@ USER TASK
   -> CHECK TRENDSPIDER (when intended TA/product behavior is involved)
   -> CHECK CURRENT OFFICIAL EXTERNAL DOCS (when versioned contracts matter)
   -> USE RULE_ROUTER -> RELEVANT BIBLE RULES
+  -> IF NEEDED: SOURCE_MAP -> BOOK MANIFEST -> BOOK INDEX -> TARGETED SOURCE READ
   -> ROOT CAUSE + OWNER
   -> SMALLEST CORRECT FIX
   -> OWNER TEST / TYPECHECK
@@ -78,11 +79,31 @@ Books provide durable principles; current official docs define live contracts.
 
 Open `docs/engineering/RULE_ROUTER.md` and select the smallest relevant rule set from `ENGINEERING_BIBLE.md`.
 
-Consult `SOURCE_MAP.md` or the original source only when:
+Consult deeper book material only when:
 
 - the operational rule is ambiguous for the current decision;
 - a risky refactor/concurrency/type design needs deeper reasoning;
 - maintaining/auditing the Bible itself.
+
+When a deeper read is necessary, use this exact sequence:
+
+```text
+SOURCE_MAP.md
+  -> BOOK_SOURCE_MANIFEST.md
+  -> book-indexes/<selected-book>.md
+  -> exact same-named Markdown file in ChatGPT File Library
+  -> exact chapter/item heading
+  -> smallest relevant section
+```
+
+The manifest owns exact filenames/checksums and source-quality notes. The index owns chapter/item navigation. Do not choose an edition from memory.
+
+File Library retrieval rule:
+
+- search the exact expected Library filename together with the exact chapter/item heading from the repo index;
+- prefer that exact file over fuzzy semantic matches from unrelated uploads;
+- if the file cannot be retrieved, do **not** claim to have read it;
+- use the distilled Bible/current official docs where sufficient, and report the unavailable deeper source when it materially limits the decision.
 
 Do not reread whole books for every TypeScript or engine task.
 
@@ -193,6 +214,7 @@ Before completion ask:
 - Did I add a dependency/abstraction without present need?
 - Did I import assumptions from the separate Spidertrend project?
 - Can any part of this diff be removed while keeping the fix?
+- If I used a deep book source, did I retrieve the exact file/edition from `BOOK_SOURCE_MANIFEST.md` rather than a fuzzy match?
 
 Remove unnecessary changes.
 
