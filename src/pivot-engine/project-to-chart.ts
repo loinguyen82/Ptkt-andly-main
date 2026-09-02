@@ -57,30 +57,82 @@ export function pivotRecordsByEffectivePeriod(
   return new Map(records.map((record) => [record.effectivePeriodId, record]));
 }
 
-/** Projects each chart candle to the Pivot levels of its Daily period. */
+function projectedPivotPoint(
+  timeMs: number,
+  pivot: DailyPivotRecord,
+): ProjectedPivotPoint {
+  return {
+    timeMs,
+    effectivePeriodId: pivot.effectivePeriodId,
+    p: pivot.p,
+    r1: pivot.r1,
+    ...(pivot.r2 === undefined ? {} : { r2: pivot.r2 }),
+    ...(pivot.r3 === undefined ? {} : { r3: pivot.r3 }),
+    ...(pivot.r4 === undefined ? {} : { r4: pivot.r4 }),
+    s1: pivot.s1,
+    ...(pivot.s2 === undefined ? {} : { s2: pivot.s2 }),
+    ...(pivot.s3 === undefined ? {} : { s3: pivot.s3 }),
+    ...(pivot.s4 === undefined ? {} : { s4: pivot.s4 }),
+  };
+}
+
+function latestProjectedPoint(
+  points: readonly (ProjectedPivotPoint | null)[],
+): ProjectedPivotPoint | undefined {
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const point = points[index];
+    if (point) return point;
+  }
+  return undefined;
+}
+
+function latestPivotRecord(
+  pivotByPeriodId: ReadonlyMap<string, DailyPivotRecord>,
+): DailyPivotRecord | undefined {
+  let latest: DailyPivotRecord | undefined;
+  for (const pivot of pivotByPeriodId.values()) {
+    if (!latest || pivot.effectiveFromMs > latest.effectiveFromMs) latest = pivot;
+  }
+  return latest;
+}
+
+/**
+ * Projects chart candles to the Pivot levels of their Daily periods.
+ *
+ * Daily Pivot levels for the active period are already known from the previous
+ * completed Daily bar. On Daily/Weekly charts there may be no closed chart
+ * candle in that active period yet, so append one synthetic projection point
+ * for the newer available Daily Pivot. Price-line renderers can then show the
+ * current Daily levels without consuming the forming chart candle.
+ */
 export function projectPivotsToChart(
   candles: readonly ChartCandle[],
   pivotByPeriodId: ReadonlyMap<string, DailyPivotRecord>,
   getDailyPeriodId: (timestampMs: number) => string | null,
 ): Array<ProjectedPivotPoint | null> {
-  return candles.map((candle) => {
+  const projected = candles.map((candle) => {
     const periodId = getDailyPeriodId(candle.timeMs);
     if (!periodId) return null;
     const pivot = pivotByPeriodId.get(periodId);
     if (!pivot) return null;
-
-    return {
-      timeMs: candle.timeMs,
-      effectivePeriodId: periodId,
-      p: pivot.p,
-      r1: pivot.r1,
-      ...(pivot.r2 === undefined ? {} : { r2: pivot.r2 }),
-      ...(pivot.r3 === undefined ? {} : { r3: pivot.r3 }),
-      ...(pivot.r4 === undefined ? {} : { r4: pivot.r4 }),
-      s1: pivot.s1,
-      ...(pivot.s2 === undefined ? {} : { s2: pivot.s2 }),
-      ...(pivot.s3 === undefined ? {} : { s3: pivot.s3 }),
-      ...(pivot.s4 === undefined ? {} : { s4: pivot.s4 }),
-    };
+    return projectedPivotPoint(candle.timeMs, pivot);
   });
+
+  const latestProjected = latestProjectedPoint(projected);
+  if (!latestProjected) return projected;
+
+  const latestAvailable = latestPivotRecord(pivotByPeriodId);
+  const projectedRecord = pivotByPeriodId.get(latestProjected.effectivePeriodId);
+  if (
+    !latestAvailable
+    || !projectedRecord
+    || latestAvailable.effectiveFromMs <= projectedRecord.effectiveFromMs
+  ) {
+    return projected;
+  }
+
+  return [
+    ...projected,
+    projectedPivotPoint(latestAvailable.effectiveFromMs, latestAvailable),
+  ];
 }
