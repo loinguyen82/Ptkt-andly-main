@@ -42,6 +42,8 @@ Read:
 
 Required invariants: server/RPC owns authoritative fill/mark/state where designed; `state_version`/idempotency semantics survive duplicate/concurrent mutations; local fallback is not removed incidentally.
 
+Deep source when needed: DDIA. Route through `SOURCE_MAP.md` -> `BOOK_SOURCE_MANIFEST.md` -> `book-indexes/designing-data-intensive-applications.md`. The currently supplied Markdown ends at Chapter 11, so do not assume final-edition Chapter 12 is available.
+
 ## TypeScript / DTO / engine result contracts
 
 Read:
@@ -50,7 +52,7 @@ Read:
 - ENG-034 specifically for shared/public DTOs.
 - ENG-105 to ENG-110.
 
-Deep source: Effective TypeScript when casts, `any`, nullability, discriminated unions or runtime validation are the engineering question.
+Deep source when needed: Effective TypeScript. Route through `SOURCE_MAP.md` -> `BOOK_SOURCE_MANIFEST.md` -> `book-indexes/effective-typescript.md`, then retrieve the exact item/chapter from `effective-typescript.md` in File Library.
 
 ## UI / chart / TrendSpider-like interaction
 
@@ -85,7 +87,13 @@ Read:
 - ENG-093 to ENG-098.
 - ENG-105 to ENG-112.
 
-Deep sources: Refactoring 2e for transformations, Code Complete 2e for construction/complexity, Software Engineering at Google for maintainability and small-change discipline.
+Deep sources when needed:
+
+- current user-supplied `refactoring.md` (first-edition structure) for transformations and code smells;
+- `code-complete.md` for construction/complexity/debugging/performance;
+- Software Engineering at Google for maintainability and small-change discipline.
+
+Use the matching `book-indexes/` file before retrieving a full-book section.
 
 Required invariant: preserve observable behavior unless the task explicitly changes it; measure before performance complexity; stop when the present requirement is satisfied.
 
@@ -98,6 +106,8 @@ Read:
 - ENG-125, ENG-126 for production verification.
 
 Stable contract rule: assert engine/API/UX behavior and invariants, not incidental wording/DOM/internal structure unless that detail is the product contract.
+
+Deep source when needed: Software Engineering at Google (`book-indexes/software-engineering-at-google.md`) and/or Code Complete Chapter 22/23.
 
 ## Security / secrets / auth
 
@@ -117,8 +127,13 @@ Do not read whole books for routine tasks.
 root cause known
   -> choose category above
   -> read relevant Bible rules
-  -> if rule is insufficient, consult SOURCE_MAP
-  -> read only the needed book chapter/item
+  -> if rule is insufficient, consult SOURCE_MAP.md
+  -> verify exact source in BOOK_SOURCE_MANIFEST.md
+  -> open matching book-indexes/<book>.md
+  -> search exact Library filename + exact chapter/item heading
+  -> read only the needed section
 ```
+
+If the expected Library file cannot be retrieved, do not claim that it was read. Use the distilled Bible/current official sources where sufficient and state the deeper-source limitation when material.
 
 TrendSpider is a product-behavior source, not an engineering book. Engineering books are implementation-quality sources, not trading-strategy specifications.
