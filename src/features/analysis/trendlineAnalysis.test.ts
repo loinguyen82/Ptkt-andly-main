@@ -115,22 +115,19 @@ describe("buildTrendlineAnalysis", () => {
     expect(buildTrendlineEngineInput(legacyPresentationRequest).settings).toBeUndefined();
   });
 
-  it("maps Analysis Type to HH/LL reaction windows without changing anchor-pair spacing", () => {
+  it("maps Analysis Type to the Trendline base-point H/L distance", () => {
     const enhanced = buildTrendlineEngineInput({ ...request, analysisType: "enhanced" });
     const standard = buildTrendlineEngineInput({ ...request, analysisType: "standard" });
     const original = buildTrendlineEngineInput({ ...request, analysisType: "original" });
 
-    expect(enhanced.settings).toMatchObject({ reactionLeftBars: 3, reactionRightBars: 3 });
-    expect(standard.settings).toMatchObject({ reactionLeftBars: 6, reactionRightBars: 6 });
-    expect(original.settings).toMatchObject({ reactionLeftBars: 12, reactionRightBars: 12 });
-    expect(enhanced.settings?.hlLength).toBeUndefined();
-    expect(standard.settings?.hlLength).toBeUndefined();
-    expect(original.settings?.hlLength).toBeUndefined();
+    expect(enhanced.settings).toEqual({ hlLength: 3 });
+    expect(standard.settings).toEqual({ hlLength: 6 });
+    expect(original.settings).toEqual({ hlLength: 12 });
   });
 
   it("uses the shared 1H Analysis Type profile", () => {
     expect(buildTrendlineEngineInput({ ...request, timeframe: "1H", analysisType: "standard" }).settings)
-      .toMatchObject({ reactionLeftBars: 8, reactionRightBars: 8 });
+      .toEqual({ hlLength: 8 });
   });
 
   it("emits the current projected price once per most-relevant line", () => {
