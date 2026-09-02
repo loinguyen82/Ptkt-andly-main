@@ -1,3 +1,5 @@
+import type { AutomatedAnalysisType } from "@/analysis-settings/automated-analysis-type";
+
 export interface Candle {
   readonly time: number;
   readonly open: number;
@@ -8,7 +10,7 @@ export interface Candle {
 }
 
 export type PriceInput = "wick" | "body";
-export type AnalysisType = "original" | "standard" | "enhanced";
+export type AnalysisType = AutomatedAnalysisType;
 export type Direction = "bullish" | "bearish";
 export type InputDetectionMode = "source-native" | "shared-interval-source-normalization";
 export type FibOrientation = "movement-direction" | "endpoint-zero";
