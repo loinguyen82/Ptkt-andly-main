@@ -55,13 +55,13 @@ describe("trendline worker publication identity", () => {
     expect(otherMarket.key).not.toBe(first.key);
   });
 
-  it("changes identity when Analysis Type changes native reaction sensitivity", () => {
+  it("changes identity when Analysis Type changes native base-point distance", () => {
     const enhanced = prepareTrendlineWorkerAnalysis(request({ analysisType: "enhanced" }));
     const original = prepareTrendlineWorkerAnalysis(request({ analysisType: "original" }));
 
     expect(enhanced.key).not.toBe(original.key);
-    expect(enhanced.input.settings).toMatchObject({ reactionLeftBars: 5, reactionRightBars: 5 });
-    expect(original.input.settings).toMatchObject({ reactionLeftBars: 13, reactionRightBars: 13 });
+    expect(enhanced.input.settings).toEqual({ hlLength: 5 });
+    expect(original.input.settings).toEqual({ hlLength: 13 });
   });
 
   it("keeps worker identity stable for presentation-only score filtering", () => {
