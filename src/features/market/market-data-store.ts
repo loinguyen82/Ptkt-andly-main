@@ -58,6 +58,8 @@ interface MarketSeriesEntry {
   runningListeners: Set<() => void>;
   closedSources: Map<number, Exclude<MarketSeriesSource, "MIXED">>;
   inFlight?: InFlightHistory;
+  /** Most recent history request that successfully committed REST data. */
+  latestSuccessfulHistoryRequestId: number;
   /**
    * A larger request may supersede the latest request while the older one is
    * still running. Keep all request ids so refresh/eviction state reflects
@@ -251,7 +253,9 @@ export class MarketDataStore {
         entry.activeRequestIds.delete(requestId);
         const isCurrentRequest = entry.inFlight?.requestId === requestId;
         if (isCurrentRequest) entry.inFlight = undefined;
-        if (generation === this.generation && isCurrentRequest) {
+        const newerHistoryAlreadyCommitted = entry.latestSuccessfulHistoryRequestId > requestId;
+        if (generation === this.generation && !newerHistoryAlreadyCommitted) {
+          entry.latestSuccessfulHistoryRequestId = requestId;
           this.mergeClosed(normalized, klines, {
             source: "REST",
             limit: requestedLimit,
@@ -406,6 +410,7 @@ export class MarketDataStore {
         continue;
       }
       entry.inFlight = undefined;
+      entry.latestSuccessfulHistoryRequestId = 0;
       entry.activeRequestIds.clear();
       entry.closedSources.clear();
       this.publish(entry, emptySnapshot(entry.snapshot.key));
@@ -425,6 +430,7 @@ export class MarketDataStore {
       listeners: new Set<() => void>(),
       runningListeners: new Set<() => void>(),
       closedSources: new Map(),
+      latestSuccessfulHistoryRequestId: 0,
       activeRequestIds: new Set(),
     };
     this.entries.set(normalized.id, entry);
