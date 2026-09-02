@@ -1,8 +1,8 @@
-import { fingerprint } from "@/core/fingerprint";
 import type { EngineOutput, Trendline, TrendlineFeatures, TrendlineGeometry, TrendlineTouch } from "../types.js";
 import { linePriceAt } from "./geometry.js";
 import { resolveBarValues } from "./adapters.js";
 import { SPIDERTREND_CANONICAL_V2 } from "./profile.js";
+import { trendlineV2SnapshotId } from "./snapshot-identity.js";
 import type { Candle, RankedTrendline, TrendlineEngineProfile, TrendlineSnapshot } from "./types.js";
 
 export interface LegacyOutputAdapterInput {
@@ -123,7 +123,14 @@ export function adaptTrendlineSnapshot(snapshot: TrendlineSnapshot, input: Legac
   const allLines = orderIds(snapshot.quality.allIds, byId);
   const moreLines = orderIds(snapshot.quality.moreIds, byId);
   const mostRelevantLines = orderIds(snapshot.quality.mostRelevantIds, byId);
-  const snapshotId = `v2:${input.symbol}:${input.timeframe}:${fingerprint({ profile: profile.id, drawingInput: profile.drawingInput, tickSize: input.tickSize, candles: input.candles, truthWindow: snapshot.truthWindow })}`;
+  const snapshotId = trendlineV2SnapshotId({
+    symbol: input.symbol,
+    timeframe: input.timeframe,
+    tickSize: input.tickSize,
+    candles: input.candles,
+    profile,
+    truthWindow: snapshot.truthWindow,
+  });
   return {
     snapshotId,
     symbol: input.symbol,
