@@ -101,22 +101,62 @@ export async function fetchBinanceAggregateTrades(
   const safeLimit = Math.min(BINANCE_AGG_TRADE_MAX_LIMIT, Math.trunc(limit));
   const baseUrl = normalizeBaseUrl(request.baseUrl ?? BINANCE_FUTURES_BASE_URL);
   const fetcher = request.fetcher ?? fetch;
-  const params = new URLSearchParams({
-    symbol,
-    startTime: String(request.startTime),
-    endTime: String(request.endTime),
-    limit: String(safeLimit),
-  });
-  const response = await fetcher(`${baseUrl}/aggTrades?${params.toString()}`, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    signal: request.signal,
-  });
-  if (!response.ok) throw new Error(`Binance Futures aggTrades trả về HTTP ${response.status}.`);
-  const payload = await response.json();
-  const trades = parseBinanceAggregateTrades(payload);
-  if (Array.isArray(payload) && payload.length > 0 && trades.length === 0) {
-    throw new Error("Dữ liệu aggTrades Binance Futures không chứa giao dịch hợp lệ.");
+  const trades = new Map<number, BinanceAggregateTrade>();
+  let fromId: number | undefined;
+
+  while (true) {
+    const params = new URLSearchParams({
+      symbol,
+      limit: String(safeLimit),
+    });
+    if (fromId === undefined) {
+      params.set("startTime", String(request.startTime));
+      params.set("endTime", String(request.endTime));
+    } else {
+      params.set("fromId", String(fromId));
+    }
+
+    const response = await fetcher(`${baseUrl}/aggTrades?${params.toString()}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: request.signal,
+    });
+    if (!response.ok) throw new Error(`Binance Futures aggTrades trả về HTTP ${response.status}.`);
+
+    const payload = await response.json();
+    const pageTrades = parseBinanceAggregateTrades(payload);
+    if (Array.isArray(payload) && payload.length > 0 && pageTrades.length === 0) {
+      throw new Error("Dữ liệu aggTrades Binance Futures không chứa giao dịch hợp lệ.");
+    }
+
+    for (const trade of pageTrades) {
+      if (trade.timeMs >= request.startTime && trade.timeMs <= request.endTime) {
+        trades.set(trade.aggregateTradeId, trade);
+      }
+    }
+
+    if (
+      !Array.isArray(payload) ||
+      payload.length < safeLimit ||
+      pageTrades.some((trade) => trade.timeMs > request.endTime)
+    ) break;
+
+    const lastAggregateTradeId = pageTrades.reduce(
+      (highest, trade) => Math.max(highest, trade.aggregateTradeId),
+      -1,
+    );
+    if (lastAggregateTradeId < 0 || lastAggregateTradeId >= Number.MAX_SAFE_INTEGER) {
+      throw new Error("Không thể tiếp tục phân trang aggTrades Binance Futures.");
+    }
+
+    const nextFromId = lastAggregateTradeId + 1;
+    if (fromId !== undefined && nextFromId <= fromId) {
+      throw new Error("Phân trang aggTrades Binance Futures không tiến lên.");
+    }
+    fromId = nextFromId;
   }
-  return trades.filter((trade) => trade.timeMs >= request.startTime && trade.timeMs <= request.endTime);
+
+  return [...trades.values()].sort((left, right) =>
+    left.timeMs - right.timeMs || left.aggregateTradeId - right.aggregateTradeId,
+  );
 }
