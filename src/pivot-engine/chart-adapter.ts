@@ -34,11 +34,13 @@ export function createPivotChartAdapter(candleSeries: ISeriesApi<"Candlestick">)
   const handles = new Map<string, RendererPresentationHandle>();
   let mounted = false;
   let chartVisible = true;
+  let priceLabelsVisible = true;
   const removePriceLine = (key: PivotLevelKey) => { const line = priceLines.get(key); if (!line) return; candleSeries.removePriceLine(line); priceLines.delete(key); };
   return {
     mount() { mounted = true; },
     update(points, settings) {
       handles.clear();
+      priceLabelsVisible = settings.showPriceLabels;
       let currentPoint: ProjectedPivotPoint | undefined;
       for (let index = points.length - 1; index >= 0; index -= 1) {
         const point = points[index];
@@ -65,7 +67,7 @@ export function createPivotChartAdapter(candleSeries: ISeriesApi<"Candlestick">)
       }
     },
     presentationHandles() { return new Map(handles); },
-    setVisible(visible) { chartVisible = visible; for (const line of priceLines.values()) line.applyOptions({ lineVisible: visible, axisLabelVisible: visible }); },
+    setVisible(visible) { chartVisible = visible; for (const line of priceLines.values()) line.applyOptions({ lineVisible: visible, axisLabelVisible: visible && priceLabelsVisible }); },
     destroy() { handles.clear(); for (const key of LEVEL_KEYS) removePriceLine(key); mounted = false; },
   };
 }
