@@ -29,7 +29,20 @@ function line(id: string, percentile: number, currentDistanceAtr: number): Trend
 }
 
 describe("Most Relevant trendline selection", () => {
-  it("backfills a nearby lower-ranked line when the configured policy permits it", () => {
+  it("does not let production defaults substitute a lower-ranked nearby line for the top-percent line", () => {
+    const lines = [line("top-but-far", 1, 8), line("lower-but-near", 0.5, 0.2)];
+    const settings = {
+      ...DEFAULT_ENGINE_SETTINGS,
+      mostRelevantTopPercent: 0.5,
+      mostRelevantMaxLines: 10,
+      proximityAtrFactor: 1,
+    };
+
+    expect(DEFAULT_ENGINE_SETTINGS.mostRelevantSelectionPolicy).toBe("TOP_PERCENT_THEN_PROXIMITY_NO_BACKFILL");
+    expect(selectMostRelevant(lines, settings)).toEqual([]);
+  });
+
+  it("backfills a nearby lower-ranked line when the configured policy explicitly permits it", () => {
     const lines = [line("top-but-far", 1, 8), line("lower-but-near", 0.5, 0.2)];
     const settings = {
       ...DEFAULT_ENGINE_SETTINGS,

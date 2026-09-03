@@ -31,7 +31,10 @@ export const DEFAULT_ENGINE_SETTINGS: EngineSettings = {
   mostRelevantTopPercent: 0.01,
   mostRelevantMaxLines: 6,
   minimumScore: 0,
-  mostRelevantSelectionPolicy: "TOP_PERCENT_THEN_PROXIMITY_WITH_BACKFILL",
+  // Rank the complete unfiltered universe first. Proximity may dismiss a
+  // top-percent line, but production must not silently substitute a lower-
+  // ranked nearby line into the Most Relevant set.
+  mostRelevantSelectionPolicy: "TOP_PERCENT_THEN_PROXIMITY_NO_BACKFILL",
   minimumPerSide: 0,
   // Project-calibrated loose view. The exact vendor threshold is unpublished,
   // so callers can still explicitly select DISABLED_UNTIL_CALIBRATED.
