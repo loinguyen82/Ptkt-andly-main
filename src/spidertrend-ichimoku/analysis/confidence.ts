@@ -148,7 +148,13 @@ export function scoreConfidence(args: {
   if (mtfReasons.length) familyReasons.set("TIMEFRAME", mtfReasons);
 
   const rawPositive = Object.values(familyScores).reduce((sum, value) => sum + (value ?? 0), 0);
-  const contradictionPenalty = contradictions.reduce((sum, item) => sum + item.score, 0) * config.contradictionMultiplier;
+  const strongestContradictionByGroup = strongestEvidenceByRedundancyGroup(contradictions);
+  const contradictionPenalty = contradictions.reduce((sum, item) => {
+    const isRedundant = item.redundancyGroup
+      ? strongestContradictionByGroup.get(item.redundancyGroup) !== item.id
+      : false;
+    return sum + (isRedundant ? item.score * config.redundancyMultiplier : item.score);
+  }, 0) * config.contradictionMultiplier;
   // Alignment and conflict are independent facts. An aligned lower timeframe
   // may add support, but it must never erase a conflicting higher timeframe.
   // Keep the existing +3 / -4 policy while applying each side separately.
