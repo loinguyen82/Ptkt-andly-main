@@ -38,4 +38,22 @@ describe("Auto Fib chart adapter", () => {
     expect(removePriceLine).toHaveBeenCalledWith(priceLine);
     expect(adapter.presentationHandles().size).toBe(0);
   });
+
+  it("removes a stale selected ratio when the new snapshot no longer contains that level", () => {
+    const priceLine = { applyOptions: vi.fn() } as unknown as IPriceLine;
+    const createPriceLine = vi.fn(() => priceLine);
+    const removePriceLine = vi.fn();
+    const series = { createPriceLine, removePriceLine } as unknown as ISeriesApi<"Candlestick">;
+    const adapter = createAutoFibChartAdapter(series);
+
+    adapter.update(snapshot, [0.5]);
+    expect(createPriceLine).toHaveBeenCalledTimes(1);
+
+    adapter.update({ ...snapshot, snapshotId: "fib-snapshot-next", levels: [] }, [0.5]);
+
+    expect(removePriceLine).toHaveBeenCalledTimes(1);
+    expect(removePriceLine).toHaveBeenCalledWith(priceLine);
+    expect(createPriceLine).toHaveBeenCalledTimes(1);
+    expect(adapter.presentationHandles().size).toBe(0);
+  });
 });

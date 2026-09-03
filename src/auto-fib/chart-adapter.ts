@@ -15,7 +15,8 @@ export function createAutoFibChartAdapter(series: ISeriesApi<"Candlestick">): Au
         for (const ratio of [...lines.keys()]) remove(ratio);
         return;
       }
-      const allowed = new Set(visibleRatios ?? snapshot.levels.map((level) => level.ratio));
+      const snapshotRatios = new Set(snapshot.levels.map((level) => level.ratio));
+      const allowed = new Set((visibleRatios ?? [...snapshotRatios]).filter((ratio) => snapshotRatios.has(ratio)));
       for (const ratio of [...lines.keys()]) if (!allowed.has(ratio)) remove(ratio);
       for (const level of snapshot.levels) {
         if (!allowed.has(level.ratio)) continue;
