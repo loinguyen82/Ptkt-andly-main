@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from "react";
 import type FourTabAnalysisPanelComponent from "./FourTabAnalysisPanel";
+import { useLiveMarketSnapshot } from "@/features/market/live-market-store";
 
 type Props = ComponentProps<typeof FourTabAnalysisPanelComponent>;
 
@@ -7,6 +8,12 @@ const FourTabAnalysisPanel = lazy(() => import("./FourTabAnalysisPanel"));
 
 function canObserveVisibility(): boolean {
   return typeof window !== "undefined" && typeof IntersectionObserver !== "undefined";
+}
+
+function LiveLoadedFourTabAnalysisPanel(props: Props) {
+  const live = useLiveMarketSnapshot(props.snapshot?.symbol ?? "");
+  const currentPrice = live.ticker?.lastPrice ?? props.currentPrice;
+  return <FourTabAnalysisPanel {...props} currentPrice={currentPrice} />;
 }
 
 /**
@@ -39,7 +46,7 @@ export default function VisibleFourTabAnalysisPanel(props: Props) {
     <div ref={hostRef} className="min-h-px">
       {shouldLoad ? (
         <Suspense fallback={<div role="status" className="flex min-h-48 items-center justify-center px-4 text-xs text-[#848e9c]">Đang mở phân tích…</div>}>
-          <FourTabAnalysisPanel {...props} />
+          <LiveLoadedFourTabAnalysisPanel {...props} />
         </Suspense>
       ) : null}
     </div>
