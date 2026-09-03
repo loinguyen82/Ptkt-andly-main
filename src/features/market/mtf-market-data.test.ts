@@ -12,6 +12,7 @@ import {
   useMtfMarketData,
 } from "@/features/market/useMtfMarketData";
 import { materializeOperations } from "@/presentation/overlay-operation-plan";
+import { createMarketSeriesKey, marketDataStore } from "./market-data-store";
 import { resetSharedFuturesKlineRequests } from "./shared-kline-request";
 
 const fetchMocks = vi.hoisted(() => ({ fetchFuturesKlines: vi.fn() }));
@@ -82,6 +83,36 @@ describe("MTF market data and overlay operations", () => {
 
     expect(isMtfTimeframeFresh(data, "1D", refreshedAt + MTF_MARKET_MAX_AGE_MS)).toBe(true);
     expect(isMtfTimeframeFresh(data, "1D", refreshedAt + MTF_MARKET_MAX_AGE_MS + 1)).toBe(false);
+  });
+
+  it("keeps the analysis-facing MTF object stable while a metadata-only refresh starts", async () => {
+    fetchMocks.fetchFuturesKlines.mockReset();
+    const refresh = deferred<readonly BinanceFuturesKline[]>();
+    let requestCount = 0;
+    fetchMocks.fetchFuturesKlines.mockImplementation(() => {
+      requestCount += 1;
+      return requestCount <= 3 ? Promise.resolve([candle(100)]) : refresh.promise;
+    });
+    const timeframes = { lower: "15M", primary: "4H", higher: "1D" } as const;
+    const { result, unmount } = renderHook(() => useMtfMarketData(contract("PERFUSDT"), timeframes));
+
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const stable = result.current;
+    let refreshPromise!: Promise<readonly BinanceFuturesKline[]>;
+    act(() => {
+      refreshPromise = marketDataStore.ensureHistory(
+        createMarketSeriesKey("PERFUSDT", "15m"),
+        { limit: 500, forceRefresh: true },
+      );
+    });
+
+    expect(result.current).toBe(stable);
+
+    await act(async () => {
+      refresh.resolve([candle(100)]);
+      await refreshPromise;
+    });
+    unmount();
   });
 
   it("hides data from the previous symbol immediately after a market switch", async () => {
