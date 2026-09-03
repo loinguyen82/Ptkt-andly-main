@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { BinanceFuturesKline } from "@/api/binanceFutures";
 import type { EngineOutput, Trendline, TrendlineSide } from "@/spidertrend-auto-trendline";
-import { analyzeStructuralReactionLevels, selectTimeframeReactionLevels } from "./timeframeReactionEngine";
+import {
+  analyzeStructuralReactionLevels,
+  analyzeTimeframeReactionLevels,
+  selectTimeframeReactionLevels,
+} from "./timeframeReactionEngine";
+
+const runtime = vi.hoisted(() => ({ analyze: vi.fn() }));
+
+vi.mock("./trendlineRuntime", () => ({
+  analyzeTrendlineRuntime: runtime.analyze,
+}));
 
 const line = (id: string, side: TrendlineSide, price: number, score: number, reactions = 2): Trendline => ({
   id,
@@ -72,20 +82,20 @@ const output = (lines: readonly Trendline[]): EngineOutput => ({
   },
 });
 
+const structuralCandles = (): BinanceFuturesKline[] => Array.from({ length: 40 }, (_, index) => ({
+  openTime: index * 60_000,
+  closeTime: (index + 1) * 60_000,
+  open: 100,
+  high: [5, 15, 25].includes(index) ? 110 : 102,
+  low: [10, 20, 30].includes(index) ? 90 : 98,
+  close: 100,
+  volume: 100,
+  isClosed: true,
+}));
+
 describe("timeframe reaction engine", () => {
   it("builds independent confirmed reaction clusters from closed timeframe candles", () => {
-    const candles: BinanceFuturesKline[] = Array.from({ length: 40 }, (_, index) => ({
-      openTime: index * 60_000,
-      closeTime: (index + 1) * 60_000,
-      open: 100,
-      high: [5, 15, 25].includes(index) ? 110 : 102,
-      low: [10, 20, 30].includes(index) ? 90 : 98,
-      close: 100,
-      volume: 100,
-      isClosed: true,
-    }));
-
-    const levels = analyzeStructuralReactionLevels(candles, 0.1);
+    const levels = analyzeStructuralReactionLevels(structuralCandles(), 0.1);
     expect(levels.short).toMatchObject({
       price: 110,
       confirmedReactions: 3,
@@ -126,6 +136,33 @@ describe("timeframe reaction engine", () => {
     });
   });
 
+  it("ranks long and short independently across trendline and structural sources", () => {
+    runtime.analyze.mockReturnValue(output([
+      line("short-weaker", "UPPER", 108, 60, 1),
+      line("long-strong", "LOWER", 92, 100, 4),
+    ]));
+
+    const levels = analyzeTimeframeReactionLevels({
+      symbol: "BTCUSDT",
+      timeframe: "15M",
+      candles: structuralCandles(),
+      tickSize: 0.1,
+    });
+
+    expect(levels.short).toMatchObject({
+      price: 110,
+      sourceKind: "STRUCTURE",
+      sourceObjectId: "structure-reaction:UPPER:110",
+    });
+    expect(levels.long).toMatchObject({
+      price: 92,
+      score: 100,
+      confirmedReactions: 4,
+      sourceKind: "TRENDLINE",
+      sourceObjectId: "trendline:15M:long-strong",
+    });
+  });
+
   it("keeps the legacy selector call valid without inventing a candle cutoff", () => {
     const levels = selectTimeframeReactionLevels(output([
       line("short", "UPPER", 5_000, 78),
@@ -138,11 +175,12 @@ describe("timeframe reaction engine", () => {
     expect(levels.short).not.toHaveProperty("asOfCloseTime");
   });
 
-  it("does not publish weak, unconfirmed, or directionally invalid levels", () => {
+  it("does not publish weak, unconfirmed, crossed, or directionally invalid levels", () => {
     const levels = selectTimeframeReactionLevels(output([
       line("weak-short", "UPPER", 5_000, 59),
       line("unconfirmed-long", "LOWER", 4_800, 90, 0),
       line("upper-below-price", "UPPER", 4_700, 95),
+      line("lower-above-price", "LOWER", 5_100, 95),
     ]), 4_900, 0.1);
 
     expect(levels).toEqual({ short: undefined, long: undefined });
