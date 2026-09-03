@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ConfluenceSourceLevel } from "@/confluence";
 import type { AnalysisSourceSettings } from "@/contracts/analysis-source-settings";
 import type { SidekickReactionLevel } from "./types";
 import type { SidekickWorkspaceContext } from "./workspace-context";
 import {
-  filterSidekickConfluenceSourcesByAnalysisSources,
   filterSidekickReactionLevelsByAnalysisSources,
   filterSidekickWorkspaceByAnalysisSources,
 } from "./analysis-source-policy";
@@ -44,7 +42,17 @@ const context: SidekickWorkspaceContext = {
     ],
     pivot: { p: 100 },
     trendlines: [{ id: "line-1", side: "LOWER", price: 98 }],
-    fibonacci: { direction: "BULLISH", levels: [{ ratio: 0.618, price: 97, role: "RETRACEMENT" }] },
+    fibonacci: {
+      direction: "BULLISH",
+      levels: [{
+        ratio: 0.618,
+        price: 97,
+        role: "RETRACEMENT",
+        confluenceScore: 2.4,
+        qualified: true,
+        sourceFamilies: ["PIVOT", "ICHIMOKU", "OTHER_TIMEFRAME_FIB"],
+      }],
+    },
     ichimokuEngine: { bias: "BULLISH" },
     volume: { state: "STRONG", poc: { low: 99, high: 99 } },
   },
@@ -58,12 +66,17 @@ describe("Sidekick analysis source policy", () => {
     expect(filtered.engine).toMatchObject({
       direction: "BULLISH",
       priceMap: { checkpoint: { zone: { low: 101, high: 102 } } },
-      fibonacci: { direction: "BULLISH" },
+      fibonacci: {
+        direction: "BULLISH",
+        levels: [{ ratio: 0.618, price: 97, role: "RETRACEMENT", sourceFamilies: ["OTHER_TIMEFRAME_FIB"] }],
+      },
       snapshots: [
         { engineId: "STRUCTURE_HIERARCHY", snapshotId: "structure:1" },
         { engineId: "AUTO_FIB", snapshotId: "fib:1" },
       ],
     });
+    expect(filtered.engine?.fibonacci?.levels?.[0]?.confluenceScore).toBeUndefined();
+    expect(filtered.engine?.fibonacci?.levels?.[0]?.qualified).toBeUndefined();
     expect(filtered.engine?.pivot).toBeUndefined();
     expect(filtered.engine?.trendlines).toBeUndefined();
     expect(filtered.engine?.ichimokuEngine).toBeUndefined();
@@ -79,19 +92,10 @@ describe("Sidekick analysis source policy", () => {
     expect(filterSidekickReactionLevelsByAnalysisSources(levels, settings).map((level) => level.id)).toEqual(["structure"]);
   });
 
-  it("removes disabled confluence families before Sidekick Fib metadata is calculated", () => {
-    const sources: ConfluenceSourceLevel[] = [
-      { source: "pivot", price: 99, strength: 1 },
-      { source: "ichimoku", price: 99, strength: 1 },
-      { source: "trendline", price: 99, strength: 1 },
-      { source: "other-timeframe-fib", price: 99, strength: 1 },
-      { source: "support-resistance", price: 99, strength: 1 },
-    ];
-
-    expect(filterSidekickConfluenceSourcesByAnalysisSources(sources, settings).map((source) => source.source)).toEqual([
-      "other-timeframe-fib",
-      "support-resistance",
-    ]);
+  it("removes the Fibonacci block when Auto Fib is disabled", () => {
+    const filtered = filterSidekickWorkspaceByAnalysisSources(context, { ...settings, fib: false });
+    expect(filtered.engine?.fibonacci).toBeUndefined();
+    expect(filtered.engine?.snapshots?.some((snapshot) => snapshot.engineId === "AUTO_FIB")).toBe(false);
   });
 
   it("passes all source-specific facts through when every analysis source is enabled", () => {
