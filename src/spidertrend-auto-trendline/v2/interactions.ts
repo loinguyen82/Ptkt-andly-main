@@ -32,13 +32,12 @@ function isolatedTouch(
   index: number,
   policy: TrendlineEngineProfile["bounce"]["adjacency"],
 ): boolean {
-  const current = Boolean(values[index]);
-  if (!current) return false;
-  const previous = Boolean(values[index - 1]);
-  const next = Boolean(values[index + 1]);
-  if (policy === "PREVIOUS_ONLY") return !previous;
-  if (policy === "NEXT_ONLY") return !next;
-  return !previous && !next;
+  if (!values[index]) return false;
+  const hasPrevious = index - 1 >= 0;
+  const hasNext = index + 1 < values.length;
+  if (policy === "PREVIOUS_ONLY") return hasPrevious && !values[index - 1];
+  if (policy === "NEXT_ONLY") return hasNext && !values[index + 1];
+  return hasPrevious && hasNext && !values[index - 1] && !values[index + 1];
 }
 
 function prominence(
@@ -50,11 +49,10 @@ function prominence(
   if (current === undefined) return 0;
   const previous = values[index - 1];
   const next = values[index + 1];
-  const prevDiff = previous === undefined ? Number.POSITIVE_INFINITY : Math.abs(current - previous);
-  const nextDiff = next === undefined ? Number.POSITIVE_INFINITY : Math.abs(current - next);
-  if (policy === "PREVIOUS") return prevDiff;
-  if (policy === "NEXT") return nextDiff;
-  return Math.min(prevDiff, nextDiff);
+  if (policy === "PREVIOUS") return previous === undefined ? 0 : Math.abs(current - previous);
+  if (policy === "NEXT") return next === undefined ? 0 : Math.abs(current - next);
+  if (previous === undefined || next === undefined) return 0;
+  return Math.min(Math.abs(current - previous), Math.abs(current - next));
 }
 
 function isViolationAt(
