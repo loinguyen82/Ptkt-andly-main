@@ -136,6 +136,23 @@ describe("confidence scoring", () => {
     expect(weakFirst.score).toBe(strongFirst.score);
   });
 
+  it("discounts redundant contradictions deterministically regardless of rule order", () => {
+    const weaker = evidence("tenkan-below-kijun", "BEARISH", 7, "short-momentum");
+    const stronger = evidence("tk-cross-down", "BEARISH", 12, "short-momentum");
+    const weakerFirst = scoreConfidence({
+      direction: "BULLISH",
+      rules: [rule(), evidenceRule("weaker-rule", weaker), evidenceRule("stronger-rule", stronger)],
+    });
+    const strongerFirst = scoreConfidence({
+      direction: "BULLISH",
+      rules: [rule(), evidenceRule("stronger-rule", stronger), evidenceRule("weaker-rule", weaker)],
+    });
+
+    expect(weakerFirst.contradictionPenalty).toBeCloseTo(14.8);
+    expect(strongerFirst.contradictionPenalty).toBeCloseTo(14.8);
+    expect(weakerFirst.score).toBe(strongerFirst.score);
+  });
+
   it("counts an exact duplicate evidence id only once", () => {
     const duplicate = evidence("same-evidence", "BULLISH", 7);
     const result = scoreConfidence({
