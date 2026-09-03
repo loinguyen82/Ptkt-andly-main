@@ -194,6 +194,16 @@ export function extractIchimokuFeatures(
   const cloudThicknessAtr = atr === undefined ? 0 : safeDivide(cloudThickness, atr);
   const previousAtr = atrSeries[index - 1];
   const previousThicknessAtr = previousAtr === undefined ? cloudThicknessAtr : safeDivide(previousThickness, previousAtr);
+  const futureCloudThickness = futureA === undefined || futureB === undefined ? 0 : Math.abs(futureA - futureB);
+  const previousFutureA = ichimoku.futureSpanA[index - 1];
+  const previousFutureB = ichimoku.futureSpanB[index - 1];
+  const previousFutureCloudThickness = previousFutureA === undefined || previousFutureB === undefined
+    ? futureCloudThickness
+    : Math.abs(previousFutureA - previousFutureB);
+  const futureCloudThicknessAtr = atr === undefined ? 0 : safeDivide(futureCloudThickness, atr);
+  const previousFutureCloudThicknessAtr = previousAtr === undefined
+    ? futureCloudThicknessAtr
+    : safeDivide(previousFutureCloudThickness, previousAtr);
   const flatTolerance = atr === undefined ? 0 : atr * config.flatAtrFactor;
   const chikou = calculateChikouClearance(candles, ichimoku, params, atr, index, config);
 
@@ -208,7 +218,11 @@ export function extractIchimokuFeatures(
     spanBSlope: normalizedSlope(ichimoku.currentSpanB, index, config.slopeLookback, atr),
     cloudThickness,
     cloudThicknessAtr,
-    cloudExpansionRate: cloudThicknessAtr - previousThicknessAtr,
+    // Future Kumo polarity is derived from the raw Senkou values at the
+    // latest closed candle and projected forward by `displacement`. Measure
+    // expansion in that same projected coordinate space; the visible current
+    // cloud belongs to raw values from `index - displacement`.
+    cloudExpansionRate: futureCloudThicknessAtr - previousFutureCloudThicknessAtr,
     tenkanFlatBars: countFlatBars(ichimoku.tenkanRaw, index, flatTolerance, config.flatLookbackMax),
     kijunFlatBars: countFlatBars(ichimoku.kijunRaw, index, flatTolerance, config.flatLookbackMax),
     spanAFlatBars: countFlatBars(ichimoku.currentSpanA, index, flatTolerance, config.flatLookbackMax),
