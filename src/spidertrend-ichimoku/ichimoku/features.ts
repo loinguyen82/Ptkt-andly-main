@@ -136,8 +136,11 @@ function findKumoTwistDistance(
   params: IchimokuParams,
   index: number,
 ): number | undefined {
-  const firstRawIndexVisibleAhead = Math.max(1, index - params.displacement + 1);
-  let previousDiff: number | undefined;
+  const currentRawIndex = index - params.displacement;
+  const firstRawIndexVisibleAhead = Math.max(0, currentRawIndex + 1);
+  const currentA = currentRawIndex >= 0 ? ichimoku.senkouARaw[currentRawIndex] : undefined;
+  const currentB = currentRawIndex >= 0 ? ichimoku.senkouBRaw[currentRawIndex] : undefined;
+  let previousDiff = currentA === undefined || currentB === undefined ? undefined : currentA - currentB;
 
   for (let rawIndex = firstRawIndexVisibleAhead; rawIndex <= index; rawIndex += 1) {
     const a = ichimoku.senkouARaw[rawIndex];
