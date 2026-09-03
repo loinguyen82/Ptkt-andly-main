@@ -1,21 +1,38 @@
-import type { ConfluenceSourceLevel } from "@/confluence";
 import { sourceEnabled, type AnalysisSourceSettings } from "@/contracts/analysis-source-settings";
 import type { SidekickReactionLevel } from "./types";
 import type { SidekickWorkspaceContext } from "./workspace-context";
 
-function confluenceSourceEnabled(source: ConfluenceSourceLevel["source"], settings: AnalysisSourceSettings): boolean {
-  if (source === "pivot") return settings.pivot;
-  if (source === "ichimoku") return settings.ichimoku;
-  if (source === "trendline") return settings.trendline;
-  if (source === "other-timeframe-fib") return settings.fib;
+function confluenceFamilyEnabled(family: string, settings: AnalysisSourceSettings): boolean {
+  if (family === "PIVOT") return settings.pivot;
+  if (family === "ICHIMOKU") return settings.ichimoku;
+  if (family === "TRENDLINE") return settings.trendline;
+  if (family === "OTHER_TIMEFRAME_FIB") return settings.fib;
   return true;
 }
 
-export function filterSidekickConfluenceSourcesByAnalysisSources(
-  sources: readonly ConfluenceSourceLevel[],
+function filterFibonacci(
+  fibonacci: NonNullable<NonNullable<SidekickWorkspaceContext["engine"]>["fibonacci"]> | undefined,
   settings: AnalysisSourceSettings,
-): readonly ConfluenceSourceLevel[] {
-  return sources.filter((source) => confluenceSourceEnabled(source.source, settings));
+) {
+  if (!settings.fib || !fibonacci) return undefined;
+  if (!fibonacci.levels?.length) return fibonacci;
+
+  return {
+    ...fibonacci,
+    levels: fibonacci.levels.map((level) => {
+      if (!level.sourceFamilies?.length) return level;
+      const sourceFamilies = level.sourceFamilies.filter((family) => confluenceFamilyEnabled(family, settings));
+      if (sourceFamilies.length === level.sourceFamilies.length) return level;
+
+      // The old score/qualification was computed with evidence the user has
+      // now disabled. Do not expose a number we can no longer substantiate.
+      const { confluenceScore: _confluenceScore, qualified: _qualified, sourceFamilies: _sourceFamilies, ...baseLevel } = level;
+      return {
+        ...baseLevel,
+        ...(sourceFamilies.length ? { sourceFamilies } : {}),
+      };
+    }),
+  };
 }
 
 export function filterSidekickReactionLevelsByAnalysisSources(
@@ -29,6 +46,7 @@ export function filterSidekickWorkspaceByAnalysisSources(
   context: SidekickWorkspaceContext,
   settings: AnalysisSourceSettings,
 ): SidekickWorkspaceContext {
+  const { indicators: _indicators, engine: _engine, ...baseContext } = context;
   const indicators = context.indicators
     ? (() => {
         const { ichimoku, ...baseIndicators } = context.indicators;
@@ -52,12 +70,13 @@ export function filterSidekickWorkspaceByAnalysisSources(
           ...baseEngine
         } = context.engine;
         const filteredSnapshots = snapshots?.filter((snapshot) => sourceEnabled(settings, snapshot.engineId));
+        const filteredFibonacci = filterFibonacci(fibonacci, settings);
         const filtered = {
           ...baseEngine,
           ...(filteredSnapshots?.length ? { snapshots: filteredSnapshots } : {}),
           ...(settings.pivot && pivot ? { pivot } : {}),
           ...(settings.trendline && trendlines?.length ? { trendlines } : {}),
-          ...(settings.fib && fibonacci ? { fibonacci } : {}),
+          ...(filteredFibonacci ? { fibonacci: filteredFibonacci } : {}),
           ...(settings.ichimoku && ichimokuEngine ? { ichimokuEngine } : {}),
           ...(settings.volume && volume ? { volume } : {}),
         };
@@ -66,8 +85,8 @@ export function filterSidekickWorkspaceByAnalysisSources(
     : undefined;
 
   return {
-    ...context,
-    ...(indicators ? { indicators } : { indicators: undefined }),
-    ...(engine ? { engine } : { engine: undefined }),
+    ...baseContext,
+    ...(indicators ? { indicators } : {}),
+    ...(engine ? { engine } : {}),
   };
 }
