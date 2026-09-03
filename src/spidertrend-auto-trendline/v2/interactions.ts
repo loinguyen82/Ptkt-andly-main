@@ -31,10 +31,11 @@ function isolatedTouch(
   values: readonly boolean[],
   index: number,
   policy: TrendlineEngineProfile["bounce"]["adjacency"],
+  endIndex: number,
 ): boolean {
   if (!values[index]) return false;
   const hasPrevious = index - 1 >= 0;
-  const hasNext = index + 1 < values.length;
+  const hasNext = index + 1 <= endIndex && index + 1 < values.length;
   if (policy === "PREVIOUS_ONLY") return hasPrevious && !values[index - 1];
   if (policy === "NEXT_ONLY") return hasNext && !values[index + 1];
   return hasPrevious && hasNext && !values[index - 1] && !values[index + 1];
@@ -44,11 +45,12 @@ function prominence(
   values: readonly number[],
   index: number,
   policy: TrendlineEngineProfile["peaks"]["adjacentProminence"],
+  endIndex: number,
 ): number {
   const current = values[index];
   if (current === undefined) return 0;
   const previous = values[index - 1];
-  const next = values[index + 1];
+  const next = index + 1 <= endIndex ? values[index + 1] : undefined;
   if (policy === "PREVIOUS") return previous === undefined ? 0 : Math.abs(current - previous);
   if (policy === "NEXT") return next === undefined ? 0 : Math.abs(current - next);
   if (previous === undefined || next === undefined) return 0;
@@ -146,12 +148,12 @@ export function evaluateLine(
     // candle extreme touching the line: bounceUp = isolated HIGH touch,
     // bounceDown = isolated LOW touch. Dynamic Alert "Bounce" confirmation
     // is a separate two-candle event and must not be mixed into formula score.
-    const bounceUp = isolatedTouch(highTouches, i, profile.bounce.adjacency);
-    const bounceDown = isolatedTouch(lowTouches, i, profile.bounce.adjacency);
+    const bounceUp = isolatedTouch(highTouches, i, profile.bounce.adjacency, end);
+    const bounceDown = isolatedTouch(lowTouches, i, profile.bounce.adjacency, end);
     const peakThreshold = (atr14[i] ?? 0) * profile.peaks.atrFactor;
-    const peakUp = bounceUp && prominence(highs, i, profile.peaks.adjacentProminence) > peakThreshold;
+    const peakUp = bounceUp && prominence(highs, i, profile.peaks.adjacentProminence, end) > peakThreshold;
     const peakDownBase = profile.peaks.peakDownSource === "LOW_VS_LOW" ? lows : highs;
-    const peakDown = bounceDown && prominence(peakDownBase, i, profile.peaks.adjacentProminence) > peakThreshold;
+    const peakDown = bounceDown && prominence(peakDownBase, i, profile.peaks.adjacentProminence, end) > peakThreshold;
     const point = line.side === "RESISTANCE"
       ? Boolean(flags.highN[i] && highTouch)
       : Boolean(flags.lowN[i] && lowTouch);
