@@ -45,6 +45,23 @@ function roundToTick(price: number, tickSize: number): number {
   return Number((Math.round(price / tickSize) * tickSize).toPrecision(15));
 }
 
+function compareReactionQuality(left: TimeframeReactionLevel, right: TimeframeReactionLevel): number {
+  return right.score - left.score
+    || right.confirmedReactions - left.confirmedReactions
+    || left.distancePercent - right.distancePercent;
+}
+
+function bestReactionLevel(
+  levels: readonly (TimeframeReactionLevel | undefined)[],
+): TimeframeReactionLevel | undefined {
+  let best: TimeframeReactionLevel | undefined;
+  for (const candidate of levels) {
+    if (!candidate) continue;
+    if (!best || compareReactionQuality(candidate, best) < 0) best = candidate;
+  }
+  return best;
+}
+
 function averageTrueRange(candles: readonly BinanceFuturesKline[], length = 14): number {
   const ranges = candles.slice(-Math.max(2, length + 1)).map((candle, index, rows) => {
     const previousClose = rows[index - 1]?.close ?? candle.close;
@@ -129,9 +146,7 @@ function clusterStructuralLevels(
       asOfCloseTime,
     }];
   }).sort((left, right) =>
-    right.score - left.score
-    || right.confirmedReactions - left.confirmedReactions
-    || left.distancePercent - right.distancePercent
+    compareReactionQuality(left, right)
     || left.id.localeCompare(right.id),
   )[0];
 }
@@ -195,9 +210,7 @@ function candidateForSide(
       }];
     })
     .sort((left, right) =>
-      right.score - left.score
-      || right.confirmedReactions - left.confirmedReactions
-      || left.distancePercent - right.distancePercent
+      compareReactionQuality(left, right)
       || left.id.localeCompare(right.id),
     )[0];
 }
@@ -242,7 +255,11 @@ export function analyzeTimeframeReactionLevels(input: {
   const trendlineLevels = selectTimeframeReactionLevels(output, currentPrice, input.tickSize, MIN_REACTION_SCORE, asOfCloseTime!);
   const structuralLevels = analyzeStructuralReactionLevels(closedCandles, input.tickSize);
   return {
-    short: trendlineLevels.short ?? structuralLevels.short,
-    long: trendlineLevels.long ?? structuralLevels.long,
+    // Each producer has already selected its best candidate for this side with
+    // the same quality order. Ranking those per-source maxima is therefore the
+    // same result as ranking the combined candidate pool, without leaking each
+    // producer's internal candidates into the UI contract.
+    short: bestReactionLevel([trendlineLevels.short, structuralLevels.short]),
+    long: bestReactionLevel([trendlineLevels.long, structuralLevels.long]),
   };
 }
