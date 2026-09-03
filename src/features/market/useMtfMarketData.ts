@@ -129,9 +129,12 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
   const lowerLastSuccessfulAt = lowerSeries.lastSuccessfulAt;
   const primaryLastSuccessfulAt = primarySeries.lastSuccessfulAt;
   const higherLastSuccessfulAt = higherSeries.lastSuccessfulAt;
-  const lowerHistoryRevision = lowerSeries.historyRevision;
-  const primaryHistoryRevision = primarySeries.historyRevision;
-  const higherHistoryRevision = higherSeries.historyRevision;
+  // Refresh-start metadata is presentation/transport noise for analysis, but a
+  // terminal refresh failure is semantic because it can push retained MTF data
+  // past the freshness budget. Keep only that failure event as a memo trigger.
+  const lowerFailureAt = lowerSeries.error?.at;
+  const primaryFailureAt = primarySeries.error?.at;
+  const higherFailureAt = higherSeries.error?.at;
 
   return useMemo(() => {
     const now = Date.now();
@@ -159,18 +162,18 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
   }, [
     higher,
     higherClosed,
-    higherHistoryRevision,
+    higherFailureAt,
     higherLastSuccessfulAt,
     higherStatus,
     identity,
     lower,
     lowerClosed,
-    lowerHistoryRevision,
+    lowerFailureAt,
     lowerLastSuccessfulAt,
     lowerStatus,
     primary,
     primaryClosed,
-    primaryHistoryRevision,
+    primaryFailureAt,
     primaryLastSuccessfulAt,
     primaryStatus,
   ]);
