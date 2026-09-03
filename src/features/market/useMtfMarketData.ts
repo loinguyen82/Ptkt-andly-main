@@ -129,9 +129,6 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
   const lowerLastSuccessfulAt = lowerSeries.lastSuccessfulAt;
   const primaryLastSuccessfulAt = primarySeries.lastSuccessfulAt;
   const higherLastSuccessfulAt = higherSeries.lastSuccessfulAt;
-  const lowerHistoryRevision = lowerSeries.historyRevision;
-  const primaryHistoryRevision = primarySeries.historyRevision;
-  const higherHistoryRevision = higherSeries.historyRevision;
 
   return useMemo(() => {
     const now = Date.now();
@@ -159,18 +156,15 @@ export function useMtfMarketData(contract: BinanceFuturesContract, timeframes: M
   }, [
     higher,
     higherClosed,
-    higherHistoryRevision,
     higherLastSuccessfulAt,
     higherStatus,
     identity,
     lower,
     lowerClosed,
-    lowerHistoryRevision,
     lowerLastSuccessfulAt,
     lowerStatus,
     primary,
     primaryClosed,
-    primaryHistoryRevision,
     primaryLastSuccessfulAt,
     primaryStatus,
   ]);
