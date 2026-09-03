@@ -76,6 +76,32 @@ describe("projectPivotsToChart", () => {
     });
   });
 
+  it("projects the first available current Pivot even when no historical Pivot record exists yet", () => {
+    const priorPeriodId = String(DAY_MS * 4);
+    const activePeriodId = String(DAY_MS * 5);
+    const active = makeRecord(activePeriodId, DAY_MS * 5, { p: 205, r1: 210, s1: 200 });
+    const pivotByPeriodId = new Map([[activePeriodId, active]]);
+    const candles: ChartCandle[] = [
+      { timeMs: DAY_MS * 4, open: 1, high: 2, low: 0, close: 1 },
+    ];
+
+    const points = projectPivotsToChart(
+      candles,
+      pivotByPeriodId,
+      (timestampMs) => String(Math.floor(timestampMs / DAY_MS) * DAY_MS),
+    );
+
+    expect(points).toHaveLength(2);
+    expect(points[0]).toBeNull();
+    expect(points.at(-1)).toMatchObject({
+      timeMs: DAY_MS * 5,
+      effectivePeriodId: activePeriodId,
+      p: 205,
+      r1: 210,
+      s1: 200,
+    });
+  });
+
   it("does not append a duplicate when the active Daily Pivot is already represented by a closed candle", () => {
     const activePeriodId = String(DAY_MS * 5);
     const active = makeRecord(activePeriodId, DAY_MS * 5);
