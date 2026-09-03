@@ -56,6 +56,8 @@ function snapshotContentMatches(a: AutoFibSnapshot, b: AutoFibSnapshot, tickSize
     && (a.completedAtIndex ?? a.end.confirmedAtIndex) === (b.completedAtIndex ?? b.end.confirmedAtIndex)
     && a.orientation === b.orientation
     && a.completionPolicyId === b.completionPolicyId
+    && a.calculatedAt === b.calculatedAt
+    && a.sourceBarCutoffIndex === b.sourceBarCutoffIndex
     && a.levels.length === b.levels.length
     && a.levels.every((level, index) => {
       const other = b.levels[index];
