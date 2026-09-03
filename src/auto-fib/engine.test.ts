@@ -48,6 +48,28 @@ describe("Auto Fib engine state contract", () => {
     expect(withUnknownFinality?.snapshotId).toBe(baseline?.snapshotId);
   });
 
+  it("advances cutoff provenance when a new closed candle does not change the Fib anchors", () => {
+    const first = autoFibEngine.evaluate(request).snapshot;
+    expect(first).not.toBeNull();
+    const appendedCandles = [...candles, {
+      time: candles.length,
+      open: 8,
+      high: 10,
+      low: 6,
+      close: 8,
+      isClosed: true,
+    }];
+    const advanced = autoFibEngine.evaluate({ ...request, candles: appendedCandles }, first).snapshot;
+
+    expect(advanced?.snapshotId).toBe(first?.snapshotId);
+    expect(advanced?.anchorVersion).toBe(first?.anchorVersion);
+    expect(advanced?.start).toEqual(first?.start);
+    expect(advanced?.end).toEqual(first?.end);
+    expect(advanced?.sourceBarCutoffIndex).toBe(appendedCandles.length - 1);
+    expect(advanced?.sourceBarCutoffIndex).toBeGreaterThan(first!.sourceBarCutoffIndex);
+    expect(advanced?.calculatedAt).toBe(appendedCandles.at(-1)?.time);
+  });
+
   it("keeps anchorVersion stable but recalculates when orientation changes", () => {
     const first = autoFibEngine.evaluate(request).snapshot;
     expect(first).not.toBeNull();
