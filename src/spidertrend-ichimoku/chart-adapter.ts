@@ -30,6 +30,15 @@ export function createFullIchimokuChartAdapter(chart: IChartApi): FullIchimokuCh
         const style = styles[lineIndex];
         handles.set(`ichimoku:${snapshot.timeframe}:${item.id[0]}${item.id.slice(1).toLowerCase()}`, { emphasize: () => line.applyOptions({ color: "#f8fafc", lineWidth: 3 }), dim: () => line.applyOptions({ color: "#475569", lineWidth: 1 }), reset: () => line.applyOptions(style) });
       });
+      const spanA = lines[2];
+      const spanB = lines[3];
+      if (spanA && spanB) {
+        handles.set(`ichimoku:${snapshot.timeframe}:KumoCurrent`, {
+          emphasize: () => { spanA.applyOptions({ color: "#f8fafc", lineWidth: 3 }); spanB.applyOptions({ color: "#f8fafc", lineWidth: 3 }); },
+          dim: () => { spanA.applyOptions({ color: "#475569", lineWidth: 1 }); spanB.applyOptions({ color: "#475569", lineWidth: 1 }); },
+          reset: () => { spanA.applyOptions(styles[2]); spanB.applyOptions(styles[3]); },
+        });
+      }
     },
     presentationHandles() { return new Map(handles); },
     destroy() { handles.clear(); lines.forEach((line) => chart.removeSeries(line)); },
