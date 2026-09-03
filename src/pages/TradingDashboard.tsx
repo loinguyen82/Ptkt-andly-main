@@ -56,6 +56,10 @@ import { FourTabSnapshotRuntime } from "@/runtime/four-tab-snapshot-runtime";
 import type { CompactAnalysisTabId } from "@/components/analysis-tab-model";
 import type { SidekickChartOperation, SidekickReactionLevel } from "@/sidekick/types";
 import type { SidekickWorkspaceContext } from "@/sidekick/workspace-context";
+import {
+  filterSidekickReactionLevelsByAnalysisSources,
+  filterSidekickWorkspaceByAnalysisSources,
+} from "@/sidekick/analysis-source-policy";
 import { loadSidekickModel, saveSidekickModel, type SidekickModelId } from "@/sidekick/model-catalog";
 import { spiderCandleFromBinance } from "@/spidertrend-ichimoku/binance-adapter";
 import { MultiTimeframeIchimokuManager } from "@/spidertrend-ichimoku/mtf/manager";
@@ -144,6 +148,10 @@ export default function TradingDashboard() {
   const [sidekickModel, setSidekickModel] = useState<SidekickModelId>(() => loadSidekickModel());
   const [demoPlanPrefill, setDemoPlanPrefill] = useState<TradePlanDemoPrefill>();
   const [dailyPivotPeriod, setDailyPivotPeriod] = useState(() => currentBinanceDailyPivotPeriod(Date.now()));
+  const filteredSidekickReactionLevels = useMemo(
+    () => filterSidekickReactionLevelsByAnalysisSources(sidekickReactionLevels, analysisSources),
+    [analysisSources, sidekickReactionLevels],
+  );
   const mtfRegistry = useMemo(() => new SnapshotRegistry(), []);
   const [mtfRegistryRevision, setMtfRegistryRevision] = useState(0);
   const mtfCoordinator = useMemo(
@@ -479,7 +487,7 @@ export default function TradingDashboard() {
         invalidations: ichimokuSnapshot.invalidations.slice(0, 6).map((item) => ({ type: item.type, direction: item.direction, price: item.price })),
       } } : {}),
     };
-    return {
+    return filterSidekickWorkspaceByAnalysisSources({
       version: 1,
       // Keep conversation continuity while live ticks update. A new closed bar
       // creates a fresh context, which is when old price analysis must reset.
@@ -553,8 +561,8 @@ export default function TradingDashboard() {
           confirmedReactions: result.confirmedReactions,
         })),
       },
-    };
-  }, [activeAutoFibSnapshot, activeDestination, currentPivotRecord, evaluatedAutoFib.reactions, fibConfluence, fourTabSnapshot, ichimokuSnapshot, klines, lastUpdated, longShortRatio, macd, mtfMarket.higher, mtfMarket.lower, mtfTimeframes.higher, mtfTimeframes.lower, openInterest, premiumIndex, rsi, scannerResults, scannerRunning, selectedContract.displaySymbol, selectedContract.pricePrecision, selectedPair.currentPrice, ticker, timeframe, trendlineAnalysis.output]);
+    }, analysisSources);
+  }, [activeAutoFibSnapshot, activeDestination, analysisSources, currentPivotRecord, evaluatedAutoFib.reactions, fibConfluence, fourTabSnapshot, ichimokuSnapshot, klines, lastUpdated, longShortRatio, macd, mtfMarket.higher, mtfMarket.lower, mtfTimeframes.higher, mtfTimeframes.lower, openInterest, premiumIndex, rsi, scannerResults, scannerRunning, selectedContract.displaySymbol, selectedContract.pricePrecision, selectedPair.currentPrice, ticker, timeframe, trendlineAnalysis.output]);
   const averageVolume = useMemo(() => {
     return calculateAverageVolume(klines);
   }, [klines]);
@@ -612,7 +620,7 @@ export default function TradingDashboard() {
         snapshot={fourTabAnalysisError ? null : fourTabSnapshot}
         currentPrice={selectedPair.currentPrice}
         workspaceContext={sidekickWorkspaceContext}
-        reactionLevels={sidekickReactionLevels}
+        reactionLevels={filteredSidekickReactionLevels}
         pricePrecision={selectedContract.pricePrecision}
         presentationMode={presentationSettings.mode === "TEXT_ONLY" ? "TEXT_ONLY" : "HIGHLIGHT"}
         onChartOperations={setSidekickOperations}
