@@ -41,14 +41,11 @@ export function createPivotChartAdapter(candleSeries: ISeriesApi<"Candlestick">)
     update(points, settings) {
       handles.clear();
       priceLabelsVisible = settings.showPriceLabels;
-      let currentPoint: ProjectedPivotPoint | undefined;
-      for (let index = points.length - 1; index >= 0; index -= 1) {
-        const point = points[index];
-        if (point !== null && point !== undefined) {
-          currentPoint = point;
-          break;
-        }
-      }
+      // Price lines represent the current effective Pivot period only. A null
+      // tail means the latest chart period has no valid Pivot reference, so do
+      // not fall back to an older non-null projection and present stale levels
+      // as if they were still current.
+      const currentPoint = points.at(-1) ?? undefined;
       if (!currentPoint) {
         for (const key of LEVEL_KEYS) removePriceLine(key);
         return;

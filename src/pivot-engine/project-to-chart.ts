@@ -118,14 +118,23 @@ export function projectPivotsToChart(
     return projectedPivotPoint(candle.timeMs, pivot);
   });
 
-  const latestProjected = latestProjectedPoint(projected);
-  if (!latestProjected) return projected;
-
   const latestAvailable = latestPivotRecord(pivotByPeriodId);
+  if (!latestAvailable) return projected;
+
+  const latestProjected = latestProjectedPoint(projected);
+  if (!latestProjected) {
+    const latestCandle = candles.at(-1);
+    if (!latestCandle || getDailyPeriodId(latestCandle.timeMs) === null) return projected;
+    if (latestAvailable.effectiveFromMs <= latestCandle.timeMs) return projected;
+    return [
+      ...projected,
+      projectedPivotPoint(latestAvailable.effectiveFromMs, latestAvailable),
+    ];
+  }
+
   const projectedRecord = pivotByPeriodId.get(latestProjected.effectivePeriodId);
   if (
-    !latestAvailable
-    || !projectedRecord
+    !projectedRecord
     || latestAvailable.effectiveFromMs <= projectedRecord.effectiveFromMs
   ) {
     return projected;
