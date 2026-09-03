@@ -22,16 +22,25 @@ import type { IchimokuAnalysisSnapshot } from "@/spidertrend-ichimoku";
 import { ScenarioEngineV2 } from "./scenario-engine-v2";
 import { clusterLevels, isActionableRoute, snapshotIdFromEngines, validateFourTabSnapshot, type FourTabAnalysisSnapshot, type RawPriceLevel, type ScenarioBranch } from "./four-tab-snapshot-v2";
 
+interface ActiveRoute {
+  direction: "BULLISH" | "BEARISH";
+  route: TargetRoute;
+  lifecycleId: string;
+  sourcePolicyId: string;
+  trendlineVersion: string;
+  terminalAt?: number;
+}
+
 export class FourTabAnalysisOrchestrator {
   private readonly scenarioEngine: ScenarioEngineV2;
-  private readonly activeRoutes = new Map<string, { direction: "BULLISH" | "BEARISH"; route: TargetRoute; lifecycleId: string; terminalAt?: number }>();
+  private readonly activeRoutes = new Map<string, ActiveRoute>();
 
   constructor(private readonly maxTrackedMarkets = 256) {
     if (!Number.isInteger(maxTrackedMarkets) || maxTrackedMarkets < 1) throw new Error("Invalid orchestrator retention limit");
     this.scenarioEngine = new ScenarioEngineV2(maxTrackedMarkets * 2);
   }
 
-  private storeActiveRoute(key: string, value: { direction: "BULLISH" | "BEARISH"; route: TargetRoute; lifecycleId: string; terminalAt?: number }): void {
+  private storeActiveRoute(key: string, value: ActiveRoute): void {
     this.activeRoutes.delete(key);
     this.activeRoutes.set(key, value);
     while (this.activeRoutes.size > this.maxTrackedMarkets) {
@@ -43,6 +52,7 @@ export class FourTabAnalysisOrchestrator {
 
   analyze(context: AnalysisContext, protectedSources: { fib?: AutoFibSnapshot | null; pivot?: DailyPivotRecord | null; trendline?: EngineOutput | null; ichimoku?: IchimokuAnalysisSnapshot | null; lowerCandles?: readonly import("@/core/types").Candle[] } = {}, sourceSettings?: AnalysisSourceSettings, dataCoverage?: import("./four-tab-snapshot-v2").DataCoverage): FourTabAnalysisSnapshot {
     const effectiveSourceSettings = sourceSettings ?? DEFAULT_ANALYSIS_SOURCE_SETTINGS;
+    const sourcePolicyId = fingerprint(effectiveSourceSettings);
     const volumeEnabled = sourceEnabled(effectiveSourceSettings, "VOLUME_PROFILE");
     const closedCandles = confirmedCandles(context.candles, context.asOfCloseTime);
     const latestClosedCandle = closedCandles.at(-1);
@@ -95,21 +105,33 @@ export class FourTabAnalysisOrchestrator {
     const coverageBlocked = dataCoverage?.label === "THIẾU DỮ LIỆU";
     const emptyRoute: TargetRoute = { checkpoint: undefined, targetX: undefined, targetY: undefined, targetZ: undefined, invalidation: undefined, obstacles: [] };
     const proposedRoute = direction === "NEUTRAL" ? emptyRoute : buildTargetRoute(clusters, price, direction, Math.max(context.tickSize * 5, (regime.payload?.atr ?? 0) * 0.25));
-    // A V1 fallback and a V2 primary snapshot are different theses even when
-    // they happen to propose the same direction. Keep their lifecycle state
-    // isolated so an engine switch cannot retain a stale route.
-    const trendlineVersion = protectedSources.trendline?.engineVersion ?? "UNKNOWN";
-    const routeKey = `${context.symbol}:${context.timeframe}:${trendlineVersion}`;
+    // Keep route lifecycle stable across candle/data revisions under the same
+    // authoritative source policy, but never let a disabled source or engine
+    // version from another thesis keep influencing retained integration state.
+    const trendlineVersion = sourceEnabled(effectiveSourceSettings, "AUTO_TRENDLINE")
+      ? protectedSources.trendline?.engineVersion ?? "UNKNOWN"
+      : "DISABLED";
+    const routeKey = `${context.symbol}:${context.timeframe}`;
     let activeRoute = this.activeRoutes.get(routeKey);
     const activeRouteExpired = activeRoute?.terminalAt !== undefined && context.asOfCloseTime > activeRoute.terminalAt;
-    if (direction === "NEUTRAL" || coverageBlocked || Boolean(activeRoute && activeRoute.direction !== direction) || activeRouteExpired) {
+    const routePolicyChanged = Boolean(activeRoute && (
+      activeRoute.sourcePolicyId !== sourcePolicyId
+      || activeRoute.trendlineVersion !== trendlineVersion
+    ));
+    if (direction === "NEUTRAL" || coverageBlocked || Boolean(activeRoute && activeRoute.direction !== direction) || activeRouteExpired || routePolicyChanged) {
       this.activeRoutes.delete(routeKey);
       activeRoute = undefined;
     }
     const route = activeRoute?.route ?? proposedRoute;
     const routeActionable = isActionableRoute(direction, route.checkpoint, route.targetX, route.invalidation);
     if (!activeRoute && !coverageBlocked && direction !== "NEUTRAL" && routeActionable) {
-      activeRoute = { direction, route, lifecycleId: `${context.asOfCloseTime}` };
+      activeRoute = {
+        direction,
+        route,
+        sourcePolicyId,
+        trendlineVersion,
+        lifecycleId: `${context.asOfCloseTime}:${sourcePolicyId}:${trendlineVersion}`,
+      };
       this.storeActiveRoute(routeKey, activeRoute);
     }
     const checkpoint = route.checkpoint; const targetX = route.targetX; const invalidation = route.invalidation;
