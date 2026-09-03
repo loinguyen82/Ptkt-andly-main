@@ -57,4 +57,31 @@ describe("Trendline V2 adjacent-bar causality", () => {
     expect(confirmed.context.bounceUp).toBe(1);
     expect(confirmed.context.peaksUp).toBe(1);
   });
+
+  it("does not read buffered candles beyond a locked truth window", () => {
+    const bufferedCandles = [beforeTouch, touch, afterTouch];
+    const locked = evaluateLine(
+      bufferedCandles,
+      line,
+      flags(bufferedCandles.length),
+      { startIndex: 0, endIndex: 1, mode: "LOCKED", snapshotId: "locked" },
+      profile,
+    );
+
+    expect(locked.context.hits).toBe(1);
+    expect(locked.context.bounceUp).toBe(0);
+    expect(locked.context.peaksUp).toBe(0);
+
+    const advanced = evaluateLine(
+      bufferedCandles,
+      line,
+      flags(bufferedCandles.length),
+      { startIndex: 0, endIndex: 2, mode: "LOCKED", snapshotId: "advanced" },
+      profile,
+    );
+
+    expect(advanced.context.hits).toBe(1);
+    expect(advanced.context.bounceUp).toBe(1);
+    expect(advanced.context.peaksUp).toBe(1);
+  });
 });
