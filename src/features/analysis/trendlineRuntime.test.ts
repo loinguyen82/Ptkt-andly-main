@@ -21,6 +21,19 @@ describe("Trendline V2-first runtime", () => {
     expect(output.diagnostics.warnings).toContain("V2_NO_CONFIRMED_LINES");
   });
 
+  it("gives not-ready outputs distinct identities when effective V2 configuration changes", () => {
+    const enhanced = analyzeTrendlineRuntime({
+      input: { ...input(5), settings: { hlLength: 3 } },
+    });
+    const original = analyzeTrendlineRuntime({
+      input: { ...input(5), settings: { hlLength: 13 } },
+    });
+
+    expect(enhanced.diagnostics.warnings).toContain("V2_NOT_READY");
+    expect(original.diagnostics.warnings).toContain("V2_NOT_READY");
+    expect(enhanced.snapshotId).not.toBe(original.snapshotId);
+  });
+
   it("passes the configured H/L base-point distance into the V2 profile", () => {
     let observedHlLength: number | undefined;
     const configured = {

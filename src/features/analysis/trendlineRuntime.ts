@@ -1,3 +1,4 @@
+import { fingerprint } from "@/core/fingerprint";
 import { SpidertrendAutoTrendlineEngine, type EngineInput, type EngineOutput } from "@/spidertrend-auto-trendline";
 import { analyzeTrendlines } from "@/spidertrend-auto-trendline/v2/engine";
 import { SPIDERTREND_CANONICAL_V2 } from "@/spidertrend-auto-trendline/v2/profile";
@@ -35,10 +36,13 @@ function toV2Candle(candle: EngineInput["candles"][number]): V2Candle {
 }
 
 function emptyV2Output(input: EngineInput, warning: string | readonly string[]): EngineOutput {
-  const candleCount = input.candles.filter((candle) => candle.closed).length;
+  const closedCandles = input.candles.filter((candle) => candle.closed);
+  const candles = closedCandles.map(toV2Candle);
+  const profile = v2Profile(input);
+  const candleCount = candles.length;
   const warnings = typeof warning === "string" ? [warning] : [...warning];
   return {
-    snapshotId: `v2:${input.symbol}:${input.timeframe}:${warnings.join(",")}:${candleCount}`,
+    snapshotId: `v2:${input.symbol}:${input.timeframe}:${fingerprint({ profile, tickSize: input.tickSize, candles, warnings })}`,
     symbol: input.symbol,
     timeframe: input.timeframe,
     engineVersion: "V2",
