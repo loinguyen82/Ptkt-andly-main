@@ -25,17 +25,17 @@ const candles: Candle[] = [0, 1, 2].map((index) => ({
 const ichimoku: IchimokuSeries = {
   tenkanRaw: [102, 102, 102],
   kijunRaw: [102, 102, 102],
-  senkouARaw: [undefined, 100, 104],
-  senkouBRaw: [undefined, 102, 102],
+  senkouARaw: [100, 101, 106],
+  senkouBRaw: [104, 103, 102],
   chikouSource: [103, 103, 103],
-  currentSpanA: [undefined, undefined, 100],
-  currentSpanB: [undefined, undefined, 102],
-  currentCloudUpper: [undefined, undefined, 102],
-  currentCloudLower: [undefined, undefined, 100],
-  futureSpanA: [undefined, 100, 104],
-  futureSpanB: [undefined, 102, 102],
-  senkouAPlot: [undefined, undefined, 100, 104],
-  senkouBPlot: [undefined, undefined, 102, 102],
+  currentSpanA: [undefined, 100, 101],
+  currentSpanB: [undefined, 104, 103],
+  currentCloudUpper: [undefined, 104, 103],
+  currentCloudLower: [undefined, 100, 101],
+  futureSpanA: [100, 101, 106],
+  futureSpanB: [104, 103, 102],
+  senkouAPlot: [undefined, 100, 101, 106],
+  senkouBPlot: [undefined, 104, 103, 102],
   chikouPlot: [103, 103, undefined],
 };
 
@@ -46,5 +46,14 @@ describe("Ichimoku feature coordinates", () => {
     expect(features.currentCloudPolarity).toBe("BEARISH");
     expect(features.futureCloudPolarity).toBe("BULLISH");
     expect(features.kumoTwistDistanceBars).toBe(1);
+  });
+
+  it("measures Future Kumo expansion from projected Senkou values rather than the visible current cloud", () => {
+    const features = extractIchimokuFeatures(candles, ichimoku, [1, 1, 1], params);
+
+    // The visible cloud shrinks from 4 to 2, while the projected cloud expands
+    // from 2 to 4. Future Kumo strength must follow the projected coordinate.
+    expect(features.cloudThickness).toBe(2);
+    expect(features.cloudExpansionRate).toBe(2);
   });
 });
