@@ -26,7 +26,6 @@ import {
   type AutoFibSnapshot,
 } from "@/auto-fib";
 import {
-  toRenderable,
   trendlinePresentationCursor,
   type EngineOutput,
 } from "@/spidertrend-auto-trendline";
@@ -55,7 +54,7 @@ import { selectTabAnnotations } from "@/presentation/tab-overlay-policy";
 import { plainTradingText, qualitativeStrength } from "@/presentation/everyday-language";
 import type { SidekickChartOperation } from "@/sidekick/types";
 import { selectTrendlineViewLines } from "@/features/analysis/trendlineView";
-import { selectTrendlineTradeEntries } from "@/features/analysis/trendlineTradeEntries";
+import { buildTrendlineLiveProjection } from "@/features/analysis/trendlineLivePresentation";
 import { useMarketDataSeries } from "@/features/market/useMarketDataSeries";
 import {
   buildLiveCandlestickBar,
@@ -90,9 +89,11 @@ type ChartRuntime = {
   autoFibAdapter: AutoFibChartAdapter;
   ichimokuAdapter: FullIchimokuChartAdapter;
   trendlineSeries: ISeriesApi<"Line">[];
-  trendlineStates: { series: ISeriesApi<"Line">; color: string; baseLineWidth: 1 | 2 | 3 | 4; nearTouch: boolean; supplemental?: boolean; objectId?: string }[];
+  trendlineStates: { lineId: string; series: ISeriesApi<"Line">; color: string; baseLineWidth: 1 | 2 | 3 | 4; nearTouch: boolean; supplemental?: boolean; objectId?: string }[];
   trendlinePulse?: number;
+  trendlinePresentationKey?: string;
   pendingEntryLines: IPriceLine[];
+  pendingEntryKey?: string;
   annotationLines: IPriceLine[];
   sidekickPriceLines: IPriceLine[];
   sidekickGuideSeries: ISeriesApi<"Line">[];
@@ -132,6 +133,28 @@ function annotationTone(id: string): string {
 
 function decisionLineWidth(id: string): 1 | 2 {
   return id === "checkpoint" || id === "target-x" || id === "invalidation" ? 2 : 1;
+}
+
+function syncTrendlinePulse(runtime: ChartRuntime, enabled: boolean): void {
+  const shouldPulse = enabled && runtime.trendlineStates.some((state) => state.nearTouch);
+  if (!shouldPulse) {
+    if (runtime.trendlinePulse) {
+      window.clearInterval(runtime.trendlinePulse);
+      runtime.trendlinePulse = undefined;
+    }
+    return;
+  }
+  if (runtime.trendlinePulse) return;
+
+  runtime.trendlinePulse = window.setInterval(() => {
+    const phase = (performance.now() % 1_600) / 1_600;
+    const glow = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
+    for (const state of runtime.trendlineStates) {
+      const renderState = state.objectId ? runtime.overlayRenderState.get(state.objectId) : "DEFAULT";
+      if (!state.nearTouch || renderState !== "DEFAULT") continue;
+      state.series.applyOptions({ color: glow > 0.55 ? "#fff7ed" : state.supplemental ? "#fbbf24" : state.color, lineWidth: state.baseLineWidth });
+    }
+  }, 120);
 }
 
 export default function CandlestickChart({
@@ -386,21 +409,15 @@ export default function CandlestickChart({
     runtime.trendlineStates.length = 0;
     const effectiveTrendlineSettings = trendlineSettings ?? DEFAULT_TRENDLINE_UI_SETTINGS;
     const limitedLines = selectTrendlineViewLines(trendlineOutput, effectiveTrendlineSettings);
-    const renderedLines = toRenderable(
-      limitedLines,
-      trendlineCursor.currentIndex,
-      trendlineCursor.currentTime,
-      effectiveTrendlineSettings.qualityMode,
-      latestPriceRef.current,
-      effectiveTrendlineSettings.nearTouchAtrFactor,
-    );
-    const pending = selectTrendlineTradeEntries(
-      limitedLines,
-      trendlineCursor.currentIndex,
+    const liveProjection = buildTrendlineLiveProjection(
+      trendlineOutput,
+      effectiveTrendlineSettings,
+      trendlineCursor,
       latestPriceRef.current ?? baseCandles.at(-1)?.close,
-      effectiveTrendlineSettings.minimumScore,
     );
-    setPendingEntries(pending);
+    const renderedLines = liveProjection.lines;
+    const pending = liveProjection.entries;
+    setPendingEntries([...pending]);
     for (const priceLine of runtime.pendingEntryLines) runtime.candleSeries.removePriceLine(priceLine);
     runtime.pendingEntryLines = [];
     runtime.trendlineSeries = renderedLines.map((line) => {
@@ -408,9 +425,10 @@ export default function CandlestickChart({
       const baseLineWidth = line.width as 1 | 2 | 3 | 4;
       const series = runtime.chart.addSeries(LineSeries, { color: line.color, lineWidth: sidekickEmphasizedIds.has(objectId) ? 4 : baseLineWidth, lineStyle: line.dashed ? LineStyle.Dashed : LineStyle.Solid, priceLineVisible: false, lastValueVisible: false });
       series.setData([{ time: Math.floor(line.startTime / 1000) as UTCTimestamp, value: line.startPrice }, { time: Math.floor(line.endTime / 1000) as UTCTimestamp, value: line.endPrice }]);
-      runtime.trendlineStates.push({ series, color: line.color, baseLineWidth, nearTouch: Boolean(line.nearTouch), supplemental: line.supplemental, objectId });
+      runtime.trendlineStates.push({ lineId: line.id, series, color: line.color, baseLineWidth, nearTouch: Boolean(line.nearTouch), supplemental: line.supplemental, objectId });
       return series;
     });
+    runtime.trendlinePresentationKey = liveProjection.presentationKey;
     const trendlineHandles = new Map(
       runtime.trendlineStates
         .filter((state): state is typeof state & { objectId: string } => state.objectId !== undefined)
@@ -518,22 +536,56 @@ export default function CandlestickChart({
       }
     }
     runtime.pendingEntryLines = pending.map((entry) => runtime.candleSeries.createPriceLine({ price: entry.price, color: entry.type === "LONG" ? "#22c55e" : "#ef4444", lineWidth: 2, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: `${entry.type === "LONG" ? "Canh mua" : "Canh bán"} · ${qualitativeStrength(entry.score)}` }));
+    runtime.pendingEntryKey = liveProjection.entryKey;
     setTrendlineDetails(limitedLines.map((line) => {
       const score = line.score?.totalScore ?? 0;
       return { id: line.id, side: line.geometry.side, price: line.geometry.scaleMode === "LINEAR" ? line.geometry.slope * trendlineCursor.currentIndex + line.geometry.intercept : Math.exp(line.geometry.slope * trendlineCursor.currentIndex + line.geometry.intercept), score, supplemental: line.supplemental, confluenceCount: 0, confluenceSources: [] };
     }));
-    if (effectiveTrendlineSettings.pulseEnabled && runtime.trendlineStates.some((state) => state.nearTouch)) {
-      runtime.trendlinePulse = window.setInterval(() => {
-        const phase = (performance.now() % 1_600) / 1_600;
-        const glow = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
-        for (const state of runtime.trendlineStates) {
-          const renderState = state.objectId ? runtime.overlayRenderState.get(state.objectId) : "DEFAULT";
-          if (!state.nearTouch || renderState !== "DEFAULT") continue;
-          state.series.applyOptions({ color: glow > 0.55 ? "#fff7ed" : state.supplemental ? "#fbbf24" : state.color, lineWidth: state.baseLineWidth });
-        }
-      }, 120);
-    }
+    syncTrendlinePulse(runtime, effectiveTrendlineSettings.pulseEnabled);
   }, [baseCandles, chartData, pair.apiSymbol, pair.symbol, timeframe, pivotRecords, pivotSettings, getDailyPeriodId, autoFibSnapshot, autoFibVisibleRatios, ichimokuSnapshot, trendlineOutput, trendlineCursor, analysisSnapshot, analysisTab, presentationSettings, annotationSelection.pinned, semanticZoom, sidekickOperations, trendlineSettings]);
+
+  // Effect 2 — live Trendline presentation only. The engine remains bound to
+  // closed candles; a forming-price tick only updates visual proximity and
+  // pending-entry labels on the already-materialized geometry.
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+    const effectiveTrendlineSettings = trendlineSettings ?? DEFAULT_TRENDLINE_UI_SETTINGS;
+    const livePrice = Number.isFinite(pair.currentPrice) && pair.currentPrice > 0
+      ? pair.currentPrice
+      : effectiveRunningCandle?.close ?? baseCandles.at(-1)?.close;
+    const liveProjection = buildTrendlineLiveProjection(
+      trendlineOutput,
+      effectiveTrendlineSettings,
+      trendlineCursor,
+      livePrice,
+    );
+
+    // A symbol/timeframe/settings/cursor transition rebuilds the geometry in
+    // Effect 1. Never let a live tick mutate handles from another projection.
+    if (runtime.trendlinePresentationKey !== liveProjection.presentationKey) return;
+
+    const renderedById = new Map(liveProjection.lines.map((line) => [line.id, line] as const));
+    for (const state of runtime.trendlineStates) {
+      const rendered = renderedById.get(state.lineId);
+      if (!rendered) continue;
+      state.nearTouch = Boolean(rendered.nearTouch);
+      state.baseLineWidth = rendered.width as 1 | 2 | 3 | 4;
+      const renderState = state.objectId ? runtime.overlayRenderState.get(state.objectId) : "DEFAULT";
+      if (renderState === "DEFAULT") {
+        state.series.applyOptions({ lineWidth: state.baseLineWidth, color: state.color });
+      }
+    }
+
+    if (runtime.pendingEntryKey !== liveProjection.entryKey) {
+      for (const priceLine of runtime.pendingEntryLines) runtime.candleSeries.removePriceLine(priceLine);
+      runtime.pendingEntryLines = liveProjection.entries.map((entry) => runtime.candleSeries.createPriceLine({ price: entry.price, color: entry.type === "LONG" ? "#22c55e" : "#ef4444", lineWidth: 2, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: `${entry.type === "LONG" ? "Canh mua" : "Canh bán"} · ${qualitativeStrength(entry.score)}` }));
+      runtime.pendingEntryKey = liveProjection.entryKey;
+      setPendingEntries([...liveProjection.entries]);
+    }
+
+    syncTrendlinePulse(runtime, effectiveTrendlineSettings.pulseEnabled);
+  }, [baseCandles, effectiveRunningCandle?.close, pair.currentPrice, trendlineCursor, trendlineOutput, trendlineSettings]);
 
   if (baseCandles.length === 0) {
     return (
