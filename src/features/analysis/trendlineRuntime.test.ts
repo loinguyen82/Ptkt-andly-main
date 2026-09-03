@@ -52,6 +52,23 @@ describe("Trendline V2-first runtime", () => {
     expect(output.engineVersion).toBe("V1_FALLBACK");
   });
 
+  it("preserves canonical Most Relevant quality ordering without proximity backfill", () => {
+    let observedOrdering: string | undefined;
+    let observedBackfill: string | undefined;
+    const output = analyzeTrendlineRuntime({
+      input: input(21),
+      v2Analyzer: (_candles, _window, profile) => {
+        observedOrdering = profile.proximity.ordering;
+        observedBackfill = profile.proximity.backfill;
+        throw new Error("captured profile");
+      },
+    });
+
+    expect(observedOrdering).toBe("AFTER_QUALITY");
+    expect(observedBackfill).toBe("NO_BACKFILL");
+    expect(output.engineVersion).toBe("V1_FALLBACK");
+  });
+
   it("falls back to V1 only when V2 throws and labels the output", () => {
     const output = analyzeTrendlineRuntime({
       input: input(21),
