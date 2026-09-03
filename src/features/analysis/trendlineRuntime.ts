@@ -27,7 +27,7 @@ function v2Profile(input: EngineInput): TrendlineEngineProfile {
     reaction: { ...SPIDERTREND_CANONICAL_V2.reaction, hlLength },
     touch: { comparator: "EPSILON", epsilon: tickTolerance },
     quality: { ...SPIDERTREND_CANONICAL_V2.quality, moreFraction: 0.10 },
-    proximity: { ...SPIDERTREND_CANONICAL_V2.proximity, backfill: "SCAN_AND_FILL" },
+    proximity: { ...SPIDERTREND_CANONICAL_V2.proximity },
   };
 }
 
