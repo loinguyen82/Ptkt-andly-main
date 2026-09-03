@@ -11,9 +11,12 @@ export function createAutoFibChartAdapter(series: ISeriesApi<"Candlestick">): Au
   return {
     update(snapshot, visibleRatios) {
       handles.clear();
-      const allowed = new Set(visibleRatios ?? snapshot?.levels.map((level) => level.ratio) ?? []);
+      if (!snapshot) {
+        for (const ratio of [...lines.keys()]) remove(ratio);
+        return;
+      }
+      const allowed = new Set(visibleRatios ?? snapshot.levels.map((level) => level.ratio));
       for (const ratio of [...lines.keys()]) if (!allowed.has(ratio)) remove(ratio);
-      if (!snapshot) return;
       for (const level of snapshot.levels) {
         if (!allowed.has(level.ratio)) continue;
         const options = { price: level.rawPrice, color: "#a78bfa", lineWidth: 1 as const, lineStyle: LineStyle.Dashed, lineVisible: true, axisLabelVisible: true, title: `Mốc nhịp giá ${(level.ratio * 100).toFixed(1)}%` };
