@@ -147,7 +147,7 @@ describe("VisibleFourTabAnalysisPanel", () => {
         { isIntersecting: true } as IntersectionObserverEntry,
       ], {} as IntersectionObserver);
     });
-    expect(await screen.findByTestId("four-tab-panel")).toHaveTextContent("101");
+    expect((await screen.findByTestId("four-tab-panel")).textContent).toBe("101");
 
     act(() => {
       liveMarketStore.publishTicker({
@@ -159,6 +159,6 @@ describe("VisibleFourTabAnalysisPanel", () => {
         quoteVolume: 11,
       }, 20);
     });
-    expect(screen.getByTestId("four-tab-panel")).toHaveTextContent("102");
+    expect(screen.getByTestId("four-tab-panel").textContent).toBe("102");
   });
 });
