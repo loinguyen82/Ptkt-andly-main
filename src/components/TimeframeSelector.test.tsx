@@ -17,7 +17,7 @@ function reactionLevel(price: number, sourceObjectId: string): TimeframeReaction
   };
 }
 
-describe("TimeframeSelector data failures", () => {
+describe("TimeframeSelector reaction summaries", () => {
   it("distinguishes a failed timeframe from a valid empty metric", () => {
     render(<TimeframeSelector selected="4H" onSelect={vi.fn()} failedTimeframes={["4H"]} />);
     expect(screen.getByRole("button", { name: "Khung thời gian 4H. Không tải được các mốc phản ứng." })).toBeTruthy();
