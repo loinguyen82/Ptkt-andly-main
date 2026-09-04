@@ -112,9 +112,10 @@ describe("PaperStrategyBotRuntime", () => {
     const runLocalOnlyTransaction: DemoFuturesCommands["runLocalOnlyTransaction"] = (operation) => (
       operation(latestAccount).value
     );
+    const placeOrder: DemoFuturesCommands["placeOrder"] = vi.fn(() => "OPEN");
     commands = {
       applyMarketTick: vi.fn(),
-      placeOrder: vi.fn(() => "OPEN"),
+      placeOrder,
       cancelOrder: vi.fn(),
       closePosition: vi.fn(),
       runLocalOnlyTransaction,
