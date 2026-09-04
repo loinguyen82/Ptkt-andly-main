@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PortfolioRuntimeCommandsContext,
@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 let currentSnapshot: FourTabAnalysisSnapshot | null = null;
+const snapshotListeners = new Set<() => void>();
 
 vi.mock("./paperStrategyBot", () => ({
   evaluatePaperStrategyBotAtClose: mocks.evaluateAtClose,
@@ -42,7 +43,10 @@ vi.mock("./paperStrategyBotSession", () => ({
 
 vi.mock("@/runtime/four-tab-snapshot-bus", () => ({
   currentFourTabRuntimeSnapshot: () => currentSnapshot,
-  subscribeFourTabRuntimeSnapshot: () => () => undefined,
+  subscribeFourTabRuntimeSnapshot: (listener: () => void) => {
+    snapshotListeners.add(listener);
+    return () => snapshotListeners.delete(listener);
+  },
 }));
 
 import PaperStrategyBotRuntime from "./PaperStrategyBotRuntime";
@@ -58,6 +62,13 @@ function controller(
   };
 }
 
+function publishSnapshot(snapshot: FourTabAnalysisSnapshot): void {
+  act(() => {
+    currentSnapshot = snapshot;
+    for (const listener of snapshotListeners) listener();
+  });
+}
+
 describe("PaperStrategyBotRuntime", () => {
   let session: PaperStrategyBotSession;
   let initialAccount: DemoFuturesAccount;
@@ -71,6 +82,7 @@ describe("PaperStrategyBotRuntime", () => {
     mocks.saveSession.mockReset();
     mocks.subscribeSession.mockClear();
     mocks.updateSession.mockReset();
+    snapshotListeners.clear();
 
     session = {
       version: 1,
@@ -120,6 +132,7 @@ describe("PaperStrategyBotRuntime", () => {
   afterEach(() => {
     cleanup();
     currentSnapshot = null;
+    snapshotListeners.clear();
   });
 
   it("does not reevaluate a confirmed-close bot when only the paper mark changes", () => {
@@ -145,5 +158,31 @@ describe("PaperStrategyBotRuntime", () => {
     view.rerender(renderTree(latestAccount));
 
     expect(mocks.evaluateAtClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the latest paper account when the confirmed-close snapshot advances", () => {
+    render(
+      <PortfolioRuntimeCommandsContext.Provider value={commands}>
+        <PortfolioRuntimeContext.Provider value={controller(initialAccount, commands)}>
+          <PaperStrategyBotRuntime />
+        </PortfolioRuntimeContext.Provider>
+      </PortfolioRuntimeCommandsContext.Provider>,
+    );
+    expect(mocks.evaluateAtClose).toHaveBeenCalledTimes(1);
+
+    latestAccount = {
+      ...initialAccount,
+      markPrices: {
+        ...initialAccount.markPrices,
+        BTCUSDT: 102,
+      },
+    };
+    publishSnapshot({
+      ...currentSnapshot,
+      asOfCloseTime: 2_000,
+    } as FourTabAnalysisSnapshot);
+
+    expect(mocks.evaluateAtClose).toHaveBeenCalledTimes(2);
+    expect(mocks.evaluateAtClose.mock.calls.at(-1)?.[4]).toBe(latestAccount);
   });
 });
