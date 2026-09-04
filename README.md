@@ -24,10 +24,38 @@ Cloudflare Pages là production target canonical và là target duy nhất có �
 API AI, Sidekick, Futures Demo, engine snapshots, alerts, market news và trade
 plans.
 
-- Build command: `npm run build`
+Production deployment sử dụng **Cloudflare Pages native Git integration** để
+Cloudflare tự build/deploy từ branch `main`; GitHub Actions không còn là đường
+deploy tự động.
+
+Cấu hình project Git mới:
+
+- Project: `ptkt-andly-git`
+- Repository: `loinguyen82/Ptkt-andly-main`
+- Production branch: `main`
+- Root directory: repository root
+- Build system: v3
+- Build command: `npm run verify:cloudflare`
 - Build output directory: `dist`
-- Không đổi hoặc bỏ thư mục `functions/` khi triển khai.
-- Đặt `VIETAPI_API_KEY` trong **Settings → Variables and Secrets** cho cả Production và Preview nếu dùng Sidekick. Đây là server secret, không đặt thành biến `VITE_*` và không đưa vào mã nguồn.
+- Node: `22.16.0` qua `.node-version`
+- Preview branch deployments: tắt mặc định nếu không cần để tránh build thừa
+
+`npm run verify:cloudflare` chạy lint, strict runtime typecheck, unit/integration
+tests và production build. Playwright E2E + dependency audit vẫn có thể chạy qua
+GitHub workflow `Manual Verify` khi cần kiểm tra release rủi ro cao.
+
+Không đổi hoặc bỏ thư mục `functions/` khi triển khai. Cloudflare Git deployment
+sẽ compile thư mục repo-root này thành Pages Functions.
+
+Đặt `VIETAPI_API_KEY` trong **Settings → Variables and Secrets** cho Production
+(và Preview nếu bật preview) khi dùng Sidekick. Đây là server secret, không đặt
+thành biến `VITE_*` và không đưa vào mã nguồn.
+
+Project `ptkt-andly` cũ là Direct Upload và được giữ tạm làm rollback. Cloudflare
+không hỗ trợ chuyển một Direct Upload Pages project hiện hữu sang Git integration,
+vì vậy migration phải tạo project Git mới rồi cutover sau khi smoke test. Xem
+[`docs/deployment/CLOUDFLARE_GIT_DEPLOY.md`](docs/deployment/CLOUDFLARE_GIT_DEPLOY.md)
+cho checklist secrets, Functions, domain và rollback.
 
 Các endpoint Sidekick được triển khai cùng Pages Functions:
 
@@ -40,6 +68,13 @@ Các endpoint Sidekick được triển khai cùng Pages Functions:
 If Sidekick uses a server provider key in production, deploy and bind the Durable Object limiter described in [`workers/sidekick-rate-limit/README.md`](workers/sidekick-rate-limit/README.md). Do not add the Pages binding before its Worker is deployed.
 
 Dữ liệu thị trường Binance không cần API key. Dashboard tự chuyển sang gọi trực tiếp từ trình duyệt nếu proxy edge bị Binance chặn, đồng thời áp dụng deadline cho từng yêu cầu để UI không chờ vô hạn.
+
+### Legacy Direct Upload fallback
+
+`.github/workflows/deploy-pages.yml` chỉ còn là fallback thủ công (`workflow_dispatch`)
+cho project Direct Upload cũ `ptkt-andly`. Không bật lại trigger theo `push` sau
+khi Git integration là production authority, vì như vậy sẽ tạo hai hệ deploy tự động
+cho cùng repository.
 
 ### Netlify compatibility
 

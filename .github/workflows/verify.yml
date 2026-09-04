@@ -1,13 +1,7 @@
-name: Verify
+name: Manual Verify
 
 on:
-  push:
-    branches:
-      - main
-      - "perf/**"
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -20,7 +14,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .node-version
           cache: npm
 
       - name: Setup npm

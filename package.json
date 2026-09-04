@@ -11,6 +11,7 @@
     "typecheck:strict-runtime": "tsc --noEmit -p tsconfig.strict-runtime.json",
     "lint": "eslint .",
     "verify": "npm run lint && npm run typecheck:strict-runtime && npm test && npm run build && npm run test:e2e",
+    "verify:cloudflare": "npm run lint && npm run typecheck:strict-runtime && npm test && npm run build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -1,13 +1,10 @@
-name: Deploy Cloudflare Pages
+name: Manual Cloudflare Pages Direct Upload Fallback
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 concurrency:
-  group: cloudflare-pages-production
+  group: cloudflare-pages-production-fallback
   cancel-in-progress: true
 
 permissions:
@@ -62,7 +59,7 @@ jobs:
           console.log('Cloudflare Pages production branch: main');
           NODE
 
-      - name: Deploy to Cloudflare Pages
+      - name: Deploy to legacy Cloudflare Pages project
         id: deploy
         uses: cloudflare/wrangler-action@v4
         with:
@@ -72,7 +69,7 @@ jobs:
           command: pages deploy dist --project-name=ptkt-andly --branch=main --commit-hash=${{ github.sha }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Smoke test production
+      - name: Smoke test legacy production
         id: smoke
         shell: bash
         env:
@@ -105,7 +102,7 @@ jobs:
           NODE
           )"
 
-          echo "Production smoke target: $production_target"
+          echo "Legacy production smoke target: $production_target"
           echo "Expected build entry: $expected_entry"
 
           production_ready=false
@@ -115,15 +112,15 @@ jobs:
               "$production_target/?smoke=${GITHUB_SHA}" || true)"
             if [[ "$html" == *"$expected_title"* && "$html" == *"$expected_entry"* ]]; then
               production_ready=true
-              echo "Production serves this build on attempt $attempt"
+              echo "Legacy production serves this build on attempt $attempt"
               break
             fi
-            echo "Production has not propagated this build yet (attempt $attempt/36)"
+            echo "Legacy production has not propagated this build yet (attempt $attempt/36)"
             sleep 5
           done
 
           if [[ "$production_ready" != true ]]; then
-            echo "Production never served the build produced by this run" >&2
+            echo "Legacy production never served the build produced by this run" >&2
             exit 1
           fi
 
@@ -151,9 +148,6 @@ jobs:
           }
           NODE
 
-          # Preview/deployment hostnames can be protected independently from the
-          # public production hostname. Keep them diagnostic-only; the release
-          # gate is the exact hashed build served to real users above.
           for diagnostic_target in "$deployment_target" "$alias_target"; do
             if [[ -z "$diagnostic_target" ]]; then
               continue
@@ -184,7 +178,7 @@ jobs:
             result="SUCCESS"
           fi
 
-          body="Production deploy: **${result}**
+          body="Manual legacy production fallback: **${result}**
 
           - Commit: \`${GITHUB_SHA}\`
           - Deploy: \`${DEPLOY_OUTCOME}\`
