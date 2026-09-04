@@ -178,6 +178,9 @@ describe("timeframe reaction engine", () => {
         timeframe: "1H",
         drawingInput: "WICK",
         settings: { hlLength: 8 },
+        candles: expect.arrayContaining([
+          expect.objectContaining({ high: 110, low: 98 }),
+        ]),
       }),
     });
 
@@ -194,6 +197,9 @@ describe("timeframe reaction engine", () => {
         timeframe: "4H",
         drawingInput: "BODY",
         settings: { hlLength: 3 },
+        candles: expect.arrayContaining([
+          expect.objectContaining({ high: 100, low: 100 }),
+        ]),
       }),
     });
   });
