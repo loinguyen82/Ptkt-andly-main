@@ -2,7 +2,7 @@ import type { AutomatedAnalysisType } from "@/analysis-settings/automated-analys
 import { automatedAnalysisDistance } from "@/analysis-settings/automated-analysis-type";
 import type { BinanceFuturesKline } from "@/api/binanceFutures";
 import type { Timeframe } from "@/data/tradingData";
-import { autoTrendlineCandle, type EngineOutput, type Trendline, type TrendlineSide } from "@/spidertrend-auto-trendline";
+import { autoTrendlineCandle, type EngineInput, type EngineOutput, type Trendline, type TrendlineSide } from "@/spidertrend-auto-trendline";
 import { analyzeTrendlineRuntime } from "./trendlineRuntime";
 
 export const FEATURED_REACTION_TIMEFRAMES: readonly Timeframe[] = ["15M", "1H", "4H", "1D"];
@@ -240,19 +240,21 @@ export function analyzeTimeframeReactionLevels(input: {
   candles: readonly BinanceFuturesKline[];
   tickSize: number;
   analysisType?: AutomatedAnalysisType;
+  drawingInput?: EngineInput["drawingInput"];
 }): TimeframeReactionLevels {
   const closedCandles = input.candles.filter((candle) => candle.isClosed === true);
   const latestClosedCandle = closedCandles.at(-1);
   const currentPrice = latestClosedCandle?.close;
   const asOfCloseTime = latestClosedCandle?.closeTime;
   if (!currentPrice || !Number.isFinite(asOfCloseTime) || asOfCloseTime! < 0) return {};
+  const drawingInput = input.drawingInput ?? "WICK";
 
   const output = analyzeTrendlineRuntime({ input: {
     symbol: input.symbol,
     timeframe: input.timeframe,
-    candles: closedCandles.map((candle) => autoTrendlineCandle(candle)),
+    candles: closedCandles.map((candle) => autoTrendlineCandle(candle, drawingInput)),
     tickSize: input.tickSize,
-    drawingInput: "WICK",
+    drawingInput,
     settings: {
       hlLength: automatedAnalysisDistance(input.analysisType ?? "standard", input.timeframe),
     },

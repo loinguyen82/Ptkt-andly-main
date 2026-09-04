@@ -102,7 +102,7 @@ export default function TradingDashboard() {
   const mtfMarket = useMtfMarketData(selectedContract, mtfTimeframes);
   const mtfMarketReady = isMtfMarketDataReadyFor(mtfMarket, selectedContract.apiSymbol, mtfTimeframes);
   const { marketPair, marketLoading, marketError, marketWarning, retryMarket, refreshDailyKlines, klines, ticker, socketConnected, premiumIndex, openInterest, longShortRatio, lastUpdated, dailyKlines } = market;
-  const { timeframeReactionLevels, timeframeReactionLoading, timeframeReactionFailed } = useTimeframeReactionLevels(selectedContract, timeframe, trendlineSettings.analysisType);
+  const { timeframeReactionLevels, timeframeReactionLoading, timeframeReactionFailed } = useTimeframeReactionLevels(selectedContract, timeframe, trendlineSettings.analysisType, trendlineSettings.drawingInput);
   const sidekickReactionLevels = useMemo<readonly SidekickReactionLevel[]>(() => timeframes.flatMap((reactionTimeframe) => {
     const levels = timeframeReactionLevels[reactionTimeframe];
     return ([

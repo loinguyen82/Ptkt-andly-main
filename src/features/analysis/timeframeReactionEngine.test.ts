@@ -163,7 +163,7 @@ describe("timeframe reaction engine", () => {
     });
   });
 
-  it("passes timeframe-aware Base Points into the trendline runtime", () => {
+  it("passes timeframe-aware Base Points and drawing input into the trendline runtime", () => {
     runtime.analyze.mockReturnValue(output([]));
     runtime.analyze.mockClear();
 
@@ -176,7 +176,11 @@ describe("timeframe reaction engine", () => {
     expect(runtime.analyze).toHaveBeenLastCalledWith({
       input: expect.objectContaining({
         timeframe: "1H",
+        drawingInput: "WICK",
         settings: { hlLength: 8 },
+        candles: expect.arrayContaining([
+          expect.objectContaining({ high: 110, low: 98 }),
+        ]),
       }),
     });
 
@@ -186,11 +190,16 @@ describe("timeframe reaction engine", () => {
       candles: structuralCandles(),
       tickSize: 0.1,
       analysisType: "enhanced",
+      drawingInput: "BODY",
     });
     expect(runtime.analyze).toHaveBeenLastCalledWith({
       input: expect.objectContaining({
         timeframe: "4H",
+        drawingInput: "BODY",
         settings: { hlLength: 3 },
+        candles: expect.arrayContaining([
+          expect.objectContaining({ high: 100, low: 100 }),
+        ]),
       }),
     });
   });

@@ -4,10 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AutomatedAnalysisType } from "@/analysis-settings/automated-analysis-type";
 import type { BinanceFuturesContract, BinanceFuturesKline } from "@/api/binanceFutures";
 import { createMarketSeriesKey, marketDataStore } from "@/features/market/market-data-store";
+import type { EngineInput } from "@/spidertrend-auto-trendline";
 import { useTimeframeReactionLevels } from "./useTimeframeReactionLevels";
 
 const api = vi.hoisted(() => ({ fetchFuturesKlines: vi.fn() }));
 const analysis = vi.hoisted(() => ({ analyze: vi.fn() }));
+
+type TrendlineDrawingInput = NonNullable<EngineInput["drawingInput"]>;
 
 vi.mock("@/api/binanceFutures", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/api/binanceFutures")>(),
@@ -62,7 +65,7 @@ describe("timeframe reaction store integration", () => {
       long: { price: timeframe.length, score: 70 },
     }));
     const { result, rerender, unmount } = renderHook(
-      ({ market }) => useTimeframeReactionLevels(market, "4H", "standard"),
+      ({ market }) => useTimeframeReactionLevels(market, "4H", "standard", "WICK"),
       { initialProps: { market: contract("BTCUSDT") } },
     );
 
@@ -85,7 +88,7 @@ describe("timeframe reaction store integration", () => {
     analysis.analyze.mockImplementation(({ timeframe }: { timeframe: string }) => ({
       long: { price: timeframe.length, score: 70 },
     }));
-    const { result, unmount } = renderHook(() => useTimeframeReactionLevels(contract("BTCUSDT"), "4H", "standard"));
+    const { result, unmount } = renderHook(() => useTimeframeReactionLevels(contract("BTCUSDT"), "4H", "standard", "WICK"));
 
     await waitFor(() => expect(result.current.timeframeReactionLoading).toBe(false));
     const callsBeforeRunning = analysis.analyze.mock.calls.length;
@@ -113,6 +116,7 @@ describe("timeframe reaction store integration", () => {
         contract("BTCUSDT"),
         "4H",
         analysisType,
+        "WICK",
       ),
       { initialProps: { analysisType: "standard" as AutomatedAnalysisType } },
     );
@@ -129,6 +133,37 @@ describe("timeframe reaction store integration", () => {
     expect(analysis.analyze.mock.calls.every(([request]) => request.analysisType === "enhanced")).toBe(true);
     // Sensitivity changes re-run the owner engine against the same closed data;
     // they must not issue redundant Binance history requests.
+    expect(api.fetchFuturesKlines).toHaveBeenCalledTimes(4);
+    unmount();
+  });
+
+  it("re-analyzes the same closed timeframe data when drawing input changes", async () => {
+    api.fetchFuturesKlines.mockResolvedValue([candle]);
+    analysis.analyze.mockImplementation(({ timeframe }: { timeframe: string }) => ({
+      long: { price: timeframe.length, score: 70 },
+    }));
+    const { result, rerender, unmount } = renderHook(
+      ({ drawingInput }: { drawingInput: TrendlineDrawingInput }) => useTimeframeReactionLevels(
+        contract("BTCUSDT"),
+        "4H",
+        "standard",
+        drawingInput,
+      ),
+      { initialProps: { drawingInput: "WICK" as TrendlineDrawingInput } },
+    );
+
+    await waitFor(() => expect(result.current.timeframeReactionLoading).toBe(false));
+    expect(analysis.analyze).toHaveBeenCalledTimes(4);
+    expect(analysis.analyze.mock.calls.every(([request]) => request.drawingInput === "WICK")).toBe(true);
+    expect(api.fetchFuturesKlines).toHaveBeenCalledTimes(4);
+
+    analysis.analyze.mockClear();
+    rerender({ drawingInput: "BODY" });
+
+    await waitFor(() => expect(analysis.analyze).toHaveBeenCalledTimes(4));
+    expect(analysis.analyze.mock.calls.every(([request]) => request.drawingInput === "BODY")).toBe(true);
+    // Drawing input changes only the trendline owner calculation. Reuse the
+    // already-loaded closed candle series rather than refetching Binance.
     expect(api.fetchFuturesKlines).toHaveBeenCalledTimes(4);
     unmount();
   });
