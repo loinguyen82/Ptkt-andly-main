@@ -92,6 +92,7 @@ export function useMarketData(selectedContract: BinanceFuturesContract, timefram
   const [marketLoading, setMarketLoading] = useState(true);
   const [marketError, setMarketError] = useState<string>();
   const [unavailablePrimaryData, setUnavailablePrimaryData] = useState<string[]>([]);
+  const [unavailableSupplementalData, setUnavailableSupplementalData] = useState<string[]>([]);
   const [marketAttempt, setMarketAttempt] = useState(0);
   const [dailyAttempt, setDailyAttempt] = useState(0);
   const [ticker, setTicker] = useState<BinanceFuturesTicker>();
@@ -116,34 +117,15 @@ export function useMarketData(selectedContract: BinanceFuturesContract, timefram
 
   useEffect(() => {
     const controller = new AbortController();
-    const optionalLabels = ["funding/mark price", "open interest", "tỷ lệ Long/Short"] as const;
-    const unavailableOptionalData = new Set<string>();
     const syncUnavailableData = () => {
       if (controller.signal.aborted) return;
-      setUnavailablePrimaryData([
-        ...(tickerUnavailableRef.current ? ["giá 24h"] : []),
-        ...optionalLabels.filter((label) => unavailableOptionalData.has(label)),
-      ]);
-    };
-    const loadOptional = <T,>(label: string, request: Promise<T>, apply: (value: T) => void) => {
-      void request
-        .then((value) => {
-          if (controller.signal.aborted) return;
-          unavailableOptionalData.delete(label);
-          apply(value);
-          syncUnavailableData();
-        })
-        .catch(() => {
-          if (controller.signal.aborted) return;
-          unavailableOptionalData.add(label);
-          syncUnavailableData();
-        });
+      setUnavailablePrimaryData(tickerUnavailableRef.current ? ["giá 24h"] : []);
     };
     setDataIdentity(requestedIdentity);
     primaryDataUnavailableRef.current = false;
     tickerUnavailableRef.current = false;
     setMarketLoading(true); setMarketError(undefined); setUnavailablePrimaryData([]);
-    setTicker(undefined); setPremiumIndex(undefined); setOpenInterest(undefined); setLongShortRatio(undefined);
+    setTicker(undefined);
     setMarketPair(null); setLastUpdated(undefined);
     const initialTickerRequest = fetchFuturesTicker(apiSymbol, { signal: controller.signal })
       .then((value) => {
@@ -156,21 +138,6 @@ export function useMarketData(selectedContract: BinanceFuturesContract, timefram
       signal: controller.signal,
       forceRefresh: marketAttempt > 0,
     });
-    loadOptional(
-      "funding/mark price",
-      fetchFuturesPremiumIndex(apiSymbol, { signal: controller.signal }),
-      (value) => setPremiumIndex(value),
-    );
-    loadOptional(
-      "open interest",
-      fetchFuturesOpenInterest(apiSymbol, { signal: controller.signal }),
-      (value) => setOpenInterest(value),
-    );
-    loadOptional(
-      "tỷ lệ Long/Short",
-      fetchFuturesLongShortRatio(apiSymbol, "5m", { signal: controller.signal }),
-      (value) => setLongShortRatio(value),
-    );
     void Promise.allSettled([initialTickerRequest, initialKlinesRequest]).then((results) => {
       if (controller.signal.aborted) return;
       const initialTicker = results[0].status === "fulfilled" ? results[0].value : undefined;
@@ -198,7 +165,52 @@ export function useMarketData(selectedContract: BinanceFuturesContract, timefram
       if (!controller.signal.aborted) setMarketError(errorMessage(error, `Không thể lấy dữ liệu cho ${displaySymbol}.`));
     }).finally(() => { if (!controller.signal.aborted) setMarketLoading(false); });
     return () => controller.abort();
-  }, [apiSymbol, displaySymbol, marketAttempt, primarySeriesKey, requestedIdentity, timeframe]);
+  }, [apiSymbol, displaySymbol, marketAttempt, primarySeriesKey, requestedIdentity]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const optionalLabels = ["funding/mark price", "open interest", "tỷ lệ Long/Short"] as const;
+    const unavailableOptionalData = new Set<string>();
+    const syncUnavailableData = () => {
+      if (controller.signal.aborted) return;
+      setUnavailableSupplementalData(optionalLabels.filter((label) => unavailableOptionalData.has(label)));
+    };
+    const loadOptional = <T,>(label: string, request: Promise<T>, apply: (value: T) => void) => {
+      void request
+        .then((value) => {
+          if (controller.signal.aborted) return;
+          unavailableOptionalData.delete(label);
+          apply(value);
+          syncUnavailableData();
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          unavailableOptionalData.add(label);
+          syncUnavailableData();
+        });
+    };
+
+    setPremiumIndex(undefined);
+    setOpenInterest(undefined);
+    setLongShortRatio(undefined);
+    setUnavailableSupplementalData([]);
+    loadOptional(
+      "funding/mark price",
+      fetchFuturesPremiumIndex(apiSymbol, { signal: controller.signal }),
+      (value) => setPremiumIndex(value),
+    );
+    loadOptional(
+      "open interest",
+      fetchFuturesOpenInterest(apiSymbol, { signal: controller.signal }),
+      (value) => setOpenInterest(value),
+    );
+    loadOptional(
+      "tỷ lệ Long/Short",
+      fetchFuturesLongShortRatio(apiSymbol, "5m", { signal: controller.signal }),
+      (value) => setLongShortRatio(value),
+    );
+    return () => controller.abort();
+  }, [apiSymbol, marketAttempt]);
 
   const dailySeries = useMarketDataSeries(apiSymbol, "1d", {
     limit: 500,
@@ -452,8 +464,9 @@ export function useMarketData(selectedContract: BinanceFuturesContract, timefram
       ? "Chưa có nến ngày để tính Pivot."
       : undefined;
   const refreshDailyKlines = useCallback(() => setDailyAttempt((value) => value + 1), []);
-  const primaryWarning = unavailablePrimaryData.length > 0
-    ? `Chưa tải được một phần dữ liệu: ${unavailablePrimaryData.join(", ")}.`
+  const unavailableData = [...unavailablePrimaryData, ...unavailableSupplementalData];
+  const primaryWarning = unavailableData.length > 0
+    ? `Chưa tải được một phần dữ liệu: ${unavailableData.join(", ")}.`
     : undefined;
   const marketWarning = [current ? primaryWarning : undefined, currentDaily ? dailyWarning : undefined].filter((value): value is string => Boolean(value)).join(" ") || undefined;
   const marketPairWithAnalysisPrice = useMemo(() => {
