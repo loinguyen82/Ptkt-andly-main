@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("LiveCandlestickChart", () => {
-  it("keeps high-frequency ticker updates out of the chart React render path", () => {
+  it("rerenders for a new live price but ignores ticker-field churn at the same price", () => {
     render(
       <LiveCandlestickChart
         candles={[]}
@@ -61,7 +61,19 @@ describe("LiveCandlestickChart", () => {
         quoteVolume: 10,
       }, 10);
     });
+    expect(renderedPrices).toEqual([100, 101]);
 
-    expect(renderedPrices).toEqual([100]);
+    act(() => {
+      liveMarketStore.publishTicker({
+        apiSymbol: "BTCUSDT",
+        lastPrice: 101,
+        priceChangePercent: 1.1,
+        highPrice: 103,
+        lowPrice: 99,
+        quoteVolume: 11,
+      }, 20);
+    });
+
+    expect(renderedPrices).toEqual([100, 101]);
   });
 });
