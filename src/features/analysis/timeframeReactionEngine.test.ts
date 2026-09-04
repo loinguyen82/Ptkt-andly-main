@@ -163,6 +163,38 @@ describe("timeframe reaction engine", () => {
     });
   });
 
+  it("passes timeframe-aware Base Points into the trendline runtime", () => {
+    runtime.analyze.mockReturnValue(output([]));
+    runtime.analyze.mockClear();
+
+    analyzeTimeframeReactionLevels({
+      symbol: "BTCUSDT",
+      timeframe: "1H",
+      candles: structuralCandles(),
+      tickSize: 0.1,
+    });
+    expect(runtime.analyze).toHaveBeenLastCalledWith({
+      input: expect.objectContaining({
+        timeframe: "1H",
+        settings: { hlLength: 8 },
+      }),
+    });
+
+    analyzeTimeframeReactionLevels({
+      symbol: "BTCUSDT",
+      timeframe: "4H",
+      candles: structuralCandles(),
+      tickSize: 0.1,
+      analysisType: "enhanced",
+    });
+    expect(runtime.analyze).toHaveBeenLastCalledWith({
+      input: expect.objectContaining({
+        timeframe: "4H",
+        settings: { hlLength: 3 },
+      }),
+    });
+  });
+
   it("keeps the legacy selector call valid without inventing a candle cutoff", () => {
     const levels = selectTimeframeReactionLevels(output([
       line("short", "UPPER", 5_000, 78),
