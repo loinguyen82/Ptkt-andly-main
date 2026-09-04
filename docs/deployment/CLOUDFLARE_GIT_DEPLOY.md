@@ -10,7 +10,8 @@ Migration project identity:
 
 - Pages project: `ptkt-andly-git`
 - Git repository: `loinguyen82/Ptkt-andly-main`
-- Production branch: `main`
+- Temporary validation production branch: `chore/cloudflare-git-deploy-20260905`
+- Final production branch after PR merge: `main`
 - Root directory: repository root
 - Build system: v3
 - Node: `22.16.0` from `.node-version`
@@ -68,7 +69,7 @@ If the project uses additional Cloudflare bindings, Durable Objects, KV, D1, R2,
 
 ## Branch controls and cost
 
-Recommended low-toil setup:
+Recommended low-toil setup after migration:
 
 - Automatic production deployments: enabled for `main`.
 - Preview branch deployments: `None` by default to avoid builds for every feature branch. Enable selected preview branches only when needed.
@@ -80,15 +81,17 @@ This keeps normal pushes off GitHub-hosted runners while preserving an explicit 
 ## Cutover procedure
 
 1. Create `ptkt-andly-git` in Cloudflare Pages using **Import an existing Git repository**.
-2. Select `loinguyen82/Ptkt-andly-main` and production branch `main`.
+2. Select `loinguyen82/Ptkt-andly-main` and temporarily select `chore/cloudflare-git-deploy-20260905` as the production branch so this migration can be validated before merge.
 3. Configure the build settings above.
 4. Copy all required Production variables/secrets and bindings from the legacy project.
-5. Complete the first deployment and verify its commit SHA matches the intended `main` commit.
+5. Complete the first deployment and verify its commit SHA is the current migration-branch head.
 6. Smoke-test the generated `ptkt-andly-git.pages.dev` deployment, including Pages Functions.
-7. If a custom production domain exists, attach it to `ptkt-andly-git` and verify DNS/TLS before removing it from the legacy project where Cloudflare requires that order.
-8. Verify the public production hostname serves the expected hashed frontend asset and API routes from the same release.
-9. Keep the legacy `ptkt-andly` project and manual fallback workflow until the new deployment has been stable long enough to make rollback unnecessary.
-10. Only then retire the old Direct Upload project and its Cloudflare API-token secrets from GitHub if no longer needed.
+7. Merge PR #132 only after the Cloudflare build and smoke checks are good.
+8. In the new Pages project, change the production branch from `chore/cloudflare-git-deploy-20260905` to `main` and verify a `main` deployment is created from the merge commit.
+9. If a custom production domain exists, attach it to `ptkt-andly-git` and verify DNS/TLS before removing it from the legacy project where Cloudflare requires that order.
+10. Verify the public production hostname serves the expected hashed frontend asset and API routes from the same release.
+11. Keep the legacy `ptkt-andly` project and manual fallback workflow until the new deployment has been stable long enough to make rollback unnecessary.
+12. Only then retire the old Direct Upload project and its Cloudflare API-token secrets from GitHub if no longer needed.
 
 ## `pages.dev` hostname caveat
 
