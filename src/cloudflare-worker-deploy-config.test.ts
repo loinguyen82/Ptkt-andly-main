@@ -10,6 +10,7 @@ type WranglerConfig = {
   pages_build_output_dir?: string;
   assets?: {
     directory?: string;
+    binding?: string;
     not_found_handling?: string;
     run_worker_first?: string[];
   };
@@ -39,6 +40,7 @@ describe("Cloudflare Workers deployment contract", () => {
     expect(wrangler.pages_build_output_dir).toBeUndefined();
     expect(wrangler.main).toBe("./.cloudflare/worker/index.js");
     expect(wrangler.assets?.directory).toBe("./dist");
+    expect(wrangler.assets?.binding).toBe("ASSETS");
     expect(wrangler.assets?.not_found_handling).toBe(
       "single-page-application",
     );
