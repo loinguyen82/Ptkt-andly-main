@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AutomatedAnalysisType } from "@/analysis-settings/automated-analysis-type";
 import type { BinanceFuturesContract, BinanceFuturesKline } from "@/api/binanceFutures";
 import { createMarketSeriesKey, marketDataStore } from "@/features/market/market-data-store";
 import { useTimeframeReactionLevels } from "./useTimeframeReactionLevels";
@@ -61,7 +62,7 @@ describe("timeframe reaction store integration", () => {
       long: { price: timeframe.length, score: 70 },
     }));
     const { result, rerender, unmount } = renderHook(
-      ({ market }) => useTimeframeReactionLevels(market, "4H"),
+      ({ market }) => useTimeframeReactionLevels(market, "4H", "standard"),
       { initialProps: { market: contract("BTCUSDT") } },
     );
 
@@ -84,7 +85,7 @@ describe("timeframe reaction store integration", () => {
     analysis.analyze.mockImplementation(({ timeframe }: { timeframe: string }) => ({
       long: { price: timeframe.length, score: 70 },
     }));
-    const { result, unmount } = renderHook(() => useTimeframeReactionLevels(contract("BTCUSDT"), "4H"));
+    const { result, unmount } = renderHook(() => useTimeframeReactionLevels(contract("BTCUSDT"), "4H", "standard"));
 
     await waitFor(() => expect(result.current.timeframeReactionLoading).toBe(false));
     const callsBeforeRunning = analysis.analyze.mock.calls.length;
@@ -99,6 +100,36 @@ describe("timeframe reaction store integration", () => {
     });
 
     expect(analysis.analyze).toHaveBeenCalledTimes(callsBeforeRunning);
+    unmount();
+  });
+
+  it("re-analyzes the same closed timeframe data when Analysis Type changes", async () => {
+    api.fetchFuturesKlines.mockResolvedValue([candle]);
+    analysis.analyze.mockImplementation(({ timeframe }: { timeframe: string }) => ({
+      long: { price: timeframe.length, score: 70 },
+    }));
+    const { result, rerender, unmount } = renderHook(
+      ({ analysisType }: { analysisType: AutomatedAnalysisType }) => useTimeframeReactionLevels(
+        contract("BTCUSDT"),
+        "4H",
+        analysisType,
+      ),
+      { initialProps: { analysisType: "standard" as AutomatedAnalysisType } },
+    );
+
+    await waitFor(() => expect(result.current.timeframeReactionLoading).toBe(false));
+    expect(analysis.analyze).toHaveBeenCalledTimes(4);
+    expect(analysis.analyze.mock.calls.every(([request]) => request.analysisType === "standard")).toBe(true);
+    expect(api.fetchFuturesKlines).toHaveBeenCalledTimes(4);
+
+    analysis.analyze.mockClear();
+    rerender({ analysisType: "enhanced" });
+
+    await waitFor(() => expect(analysis.analyze).toHaveBeenCalledTimes(4));
+    expect(analysis.analyze.mock.calls.every(([request]) => request.analysisType === "enhanced")).toBe(true);
+    // Sensitivity changes re-run the owner engine against the same closed data;
+    // they must not issue redundant Binance history requests.
+    expect(api.fetchFuturesKlines).toHaveBeenCalledTimes(4);
     unmount();
   });
 });

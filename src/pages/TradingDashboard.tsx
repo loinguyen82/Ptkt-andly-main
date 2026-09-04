@@ -96,12 +96,13 @@ const fallbackContracts = tradingPairs.map(contractFromTradingPair);
 export default function TradingDashboard() {
   const { contracts, selectedContract, setSelectedContract, contractsLoading, contractsError, retryContracts } = useFuturesContracts({ fallbackContracts });
   const [timeframe, setTimeframe] = useState<Timeframe>("4H");
+  const [trendlineSettings, setTrendlineSettings] = useState<TrendlineUiSettings>(() => loadTrendlineUiSettings());
   const market = useMarketData(selectedContract, timeframe);
   const mtfTimeframes = useMemo<MtfTimeframes>(() => resolveMtfTimeframes(timeframe), [timeframe]);
   const mtfMarket = useMtfMarketData(selectedContract, mtfTimeframes);
   const mtfMarketReady = isMtfMarketDataReadyFor(mtfMarket, selectedContract.apiSymbol, mtfTimeframes);
   const { marketPair, marketLoading, marketError, marketWarning, retryMarket, refreshDailyKlines, klines, ticker, socketConnected, premiumIndex, openInterest, longShortRatio, lastUpdated, dailyKlines } = market;
-  const { timeframeReactionLevels, timeframeReactionLoading, timeframeReactionFailed } = useTimeframeReactionLevels(selectedContract, timeframe);
+  const { timeframeReactionLevels, timeframeReactionLoading, timeframeReactionFailed } = useTimeframeReactionLevels(selectedContract, timeframe, trendlineSettings.analysisType);
   const sidekickReactionLevels = useMemo<readonly SidekickReactionLevel[]>(() => timeframes.flatMap((reactionTimeframe) => {
     const levels = timeframeReactionLevels[reactionTimeframe];
     return ([
@@ -136,7 +137,6 @@ export default function TradingDashboard() {
   const [showPairSelector, setShowPairSelector] = useState(false);
   const [pivotSettings, setPivotSettings] = useState(DEFAULT_PIVOT_SETTINGS);
   const [autoFibSnapshot, setAutoFibSnapshot] = useState<AutoFibSnapshot | null>(null);
-  const [trendlineSettings, setTrendlineSettings] = useState<TrendlineUiSettings>(() => loadTrendlineUiSettings());
   const [fibDisplayMode, setFibDisplayMode] = useState<"confluence-only" | "all-levels">("confluence-only");
   const [analysisSources, setAnalysisSources] = useState<AnalysisSourceSettings>(() => loadAnalysisSources(DEFAULT_ANALYSIS_SOURCE_SETTINGS));
   const [presentationSettings, setPresentationSettings] = useState<PresentationSettings>(() => loadPresentationSettings(DEFAULT_PRESENTATION_SETTINGS));
