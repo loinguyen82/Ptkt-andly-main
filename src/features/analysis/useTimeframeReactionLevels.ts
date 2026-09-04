@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { AutomatedAnalysisType } from "@/analysis-settings/automated-analysis-type";
 import { type BinanceFuturesContract } from "@/api/binanceFutures";
 import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
 import { useMarketDataSeriesGroup } from "@/features/market/useMarketDataSeries";
@@ -19,6 +20,7 @@ function watchedTimeframes(selected: Timeframe): readonly Timeframe[] {
 export function useTimeframeReactionLevels(
   contract: BinanceFuturesContract,
   selectedTimeframe: Timeframe,
+  analysisType: AutomatedAnalysisType,
 ) {
   const watched = useMemo(() => watchedTimeframes(selectedTimeframe), [selectedTimeframe]);
   const requests = useMemo(
@@ -57,6 +59,7 @@ export function useTimeframeReactionLevels(
           timeframe,
           candles: snapshot.closed,
           tickSize: contract.tickSize,
+          analysisType,
         });
       } catch {
         failedTimeframes.push(timeframe);
@@ -67,5 +70,5 @@ export function useTimeframeReactionLevels(
       timeframeReactionLoading: loading,
       timeframeReactionFailed: failedTimeframes,
     };
-  }, [contract.displaySymbol, contract.tickSize, series, watched]);
+  }, [analysisType, contract.displaySymbol, contract.tickSize, series, watched]);
 }
