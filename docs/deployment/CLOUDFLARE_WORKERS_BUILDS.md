@@ -28,6 +28,8 @@ This is Cloudflare's supported migration path for a Pages `functions/` directory
 
 `wrangler.jsonc` points `main` at `.cloudflare/worker/index.js` and serves Vite assets from `dist`.
 
+The Pages Functions compiler defaults its unmatched-route fallback service to `ASSETS`, so `wrangler.jsonc` must also configure `assets.binding: "ASSETS"`. This lets the generated Worker delegate to the same static-asset collection when no Function route handles the request.
+
 ## Routing invariant
 
 Worker-first routes:
@@ -39,6 +41,8 @@ Worker-first routes:
 All other frontend paths use Workers Static Assets with `not_found_handling: "single-page-application"`.
 
 Do not remove a server route from `assets.run_worker_first` unless that route is intentionally becoming a static/browser route. Otherwise an API request can fall through to the SPA shell instead of reaching server code.
+
+Do not remove the `ASSETS` binding while the generated Pages Functions Worker uses the compiler's default fallback service. A successful upload alone would not prove that unmatched-route fallback works at runtime.
 
 ## Build gate
 
@@ -71,6 +75,8 @@ Runtime Worker variables/secrets:
 - optional `NEWS_TRANSLATION_MODEL`
 
 Never put a Supabase secret/service-role key or provider secret into a `VITE_*` variable.
+
+The Worker static-assets binding named `ASSETS` is declared in `wrangler.jsonc`; it is not a secret and should not be recreated manually in the dashboard.
 
 If Sidekick uses the global Durable Object rate limiter, deploy it first and recreate the required binding on `ptkt-andly-git`. Also copy any KV, D1, R2, service bindings, compatibility flags or other runtime bindings used in production. Git source does not automatically recreate dashboard-only bindings.
 
