@@ -1,14 +1,17 @@
 import type { ComponentProps } from "react";
 import DashboardToolContent from "./DashboardToolContent";
-import { useLiveMarketSnapshot } from "@/features/market/live-market-store";
+import { useLiveMarketPrice, useLiveMarketSnapshot } from "@/features/market/live-market-store";
 
 export type { DashboardToolTabId } from "./DashboardToolContent";
 
 type Props = ComponentProps<typeof DashboardToolContent>;
 
-function LivePriceDashboardToolContent(props: Props) {
-  const apiSymbol = props.futures.apiSymbol || props.market.pair.apiSymbol;
-  const live = useLiveMarketSnapshot(apiSymbol);
+function liveApiSymbol(props: Props): string {
+  return props.futures.apiSymbol || props.market.pair.apiSymbol;
+}
+
+function LiveMarketDashboardToolContent(props: Props) {
+  const live = useLiveMarketSnapshot(liveApiSymbol(props));
   const livePrice = live.ticker?.lastPrice;
 
   return (
@@ -21,6 +24,16 @@ function LivePriceDashboardToolContent(props: Props) {
           : props.market.pair,
         ticker: live.ticker ?? props.market.ticker,
       }}
+    />
+  );
+}
+
+function LiveFuturesDashboardToolContent(props: Props) {
+  const livePrice = useLiveMarketPrice(liveApiSymbol(props));
+
+  return (
+    <DashboardToolContent
+      {...props}
       futures={{
         ...props.futures,
         markPrice: livePrice ?? props.futures.markPrice,
@@ -30,10 +43,14 @@ function LivePriceDashboardToolContent(props: Props) {
 }
 
 export default function LiveDashboardToolContent(props: Props) {
-  // News, scanner and settings do not render a live mark price. Keep them off
-  // the high-frequency ticker subscription so those workspaces stay idle while
-  // Binance continues streaming normally in the market runtime.
-  return props.activeTab === "market" || props.activeTab === "futures"
-    ? <LivePriceDashboardToolContent {...props} />
-    : <DashboardToolContent {...props} />;
+  // Market renders live 24h ticker statistics, while Futures only needs the
+  // mark price. Keep their subscriptions separate so each tab rerenders only
+  // for the live data it actually presents.
+  if (props.activeTab === "market") return <LiveMarketDashboardToolContent {...props} />;
+  if (props.activeTab === "futures") return <LiveFuturesDashboardToolContent {...props} />;
+
+  // News, scanner and settings do not render live market data. Keep them off
+  // the high-frequency ticker subscription while Binance continues streaming
+  // normally in the market runtime.
+  return <DashboardToolContent {...props} />;
 }
