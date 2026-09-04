@@ -18,6 +18,8 @@ export interface TimeframeReactionLevel {
   distancePercent: number;
   sourceKind: TimeframeReactionSourceKind;
   sourceObjectId: string;
+  /** Timeframe that produced the technical object; distinct from chart/confirmation timeframe. */
+  sourceTimeframe?: string;
   /** Present when the caller can prove the latest closed-candle cutoff. */
   asOfCloseTime?: number;
 }
@@ -112,6 +114,7 @@ function clusterStructuralLevels(
   tickSize: number,
   candleCount: number,
   asOfCloseTime: number,
+  sourceTimeframe?: string,
 ): TimeframeReactionLevel | undefined {
   const tolerance = Math.max(tickSize * 5, atr * 0.3);
   const clusters: StructuralReactionPoint[][] = [];
@@ -145,6 +148,7 @@ function clusterStructuralLevels(
       distancePercent: Math.abs(price - currentPrice) / currentPrice * 100,
       sourceKind: "STRUCTURE",
       sourceObjectId,
+      ...(sourceTimeframe === undefined ? {} : { sourceTimeframe }),
       asOfCloseTime,
     }];
   }).sort((left, right) =>
@@ -156,6 +160,7 @@ function clusterStructuralLevels(
 export function analyzeStructuralReactionLevels(
   candles: readonly BinanceFuturesKline[],
   tickSize: number,
+  sourceTimeframe?: string,
 ): TimeframeReactionLevels {
   const closedCandles = candles.filter((candle) => candle.isClosed === true);
   const latestClosedCandle = closedCandles.at(-1);
@@ -170,8 +175,8 @@ export function analyzeStructuralReactionLevels(
   const atr = averageTrueRange(closedCandles);
   if (!Number.isFinite(atr) || atr <= 0) return {};
   return {
-    short: clusterStructuralLevels(structuralReactionPoints(closedCandles, "UPPER", atr), currentPrice, "UPPER", atr, tickSize, closedCandles.length, asOfCloseTime!),
-    long: clusterStructuralLevels(structuralReactionPoints(closedCandles, "LOWER", atr), currentPrice, "LOWER", atr, tickSize, closedCandles.length, asOfCloseTime!),
+    short: clusterStructuralLevels(structuralReactionPoints(closedCandles, "UPPER", atr), currentPrice, "UPPER", atr, tickSize, closedCandles.length, asOfCloseTime!, sourceTimeframe),
+    long: clusterStructuralLevels(structuralReactionPoints(closedCandles, "LOWER", atr), currentPrice, "LOWER", atr, tickSize, closedCandles.length, asOfCloseTime!, sourceTimeframe),
   };
 }
 
@@ -208,6 +213,7 @@ function candidateForSide(
         distancePercent: Math.abs(price - currentPrice) / currentPrice * 100,
         sourceKind: "TRENDLINE",
         sourceObjectId,
+        sourceTimeframe: timeframe,
         ...(asOfCloseTime === undefined ? {} : { asOfCloseTime }),
       }];
     })
@@ -259,7 +265,7 @@ export function analyzeTimeframeReactionLevels(input: {
   } });
 
   const trendlineLevels = selectTimeframeReactionLevels(output, currentPrice, input.tickSize, MIN_REACTION_SCORE, asOfCloseTime!);
-  const structuralLevels = analyzeStructuralReactionLevels(closedCandles, input.tickSize);
+  const structuralLevels = analyzeStructuralReactionLevels(closedCandles, input.tickSize, input.timeframe);
   return {
     // Each producer has already selected its best candidate for this side with
     // the same quality order. Ranking those per-source maxima is therefore the
