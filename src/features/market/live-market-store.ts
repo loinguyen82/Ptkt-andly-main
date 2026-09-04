@@ -115,3 +115,16 @@ export function useLiveMarketSnapshot(apiSymbol: string): LiveMarketSnapshot {
   );
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
+
+export function useLiveMarketPrice(apiSymbol: string): number | undefined {
+  const normalized = normalizeApiSymbol(apiSymbol);
+  const subscribe = useCallback(
+    (listener: LiveMarketListener) => liveMarketStore.subscribe(normalized, listener),
+    [normalized],
+  );
+  const getSnapshot = useCallback(
+    () => liveMarketStore.getSnapshot(normalized).ticker?.lastPrice,
+    [normalized],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
