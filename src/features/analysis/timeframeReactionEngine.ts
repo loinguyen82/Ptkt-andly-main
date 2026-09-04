@@ -247,13 +247,14 @@ export function analyzeTimeframeReactionLevels(input: {
   const currentPrice = latestClosedCandle?.close;
   const asOfCloseTime = latestClosedCandle?.closeTime;
   if (!currentPrice || !Number.isFinite(asOfCloseTime) || asOfCloseTime! < 0) return {};
+  const drawingInput = input.drawingInput ?? "WICK";
 
   const output = analyzeTrendlineRuntime({ input: {
     symbol: input.symbol,
     timeframe: input.timeframe,
-    candles: closedCandles.map((candle) => autoTrendlineCandle(candle)),
+    candles: closedCandles.map((candle) => autoTrendlineCandle(candle, drawingInput)),
     tickSize: input.tickSize,
-    drawingInput: input.drawingInput ?? "WICK",
+    drawingInput,
     settings: {
       hlLength: automatedAnalysisDistance(input.analysisType ?? "standard", input.timeframe),
     },
