@@ -51,6 +51,17 @@ function uniqueTargets(branch: ScenarioBranch, snapshot: FourTabAnalysisSnapshot
   return unique.slice(0, 3);
 }
 
+function primarySourceTimeframe(
+  primaryTimeframe: string,
+  member: LevelCluster["members"][number] | undefined,
+): string {
+  // Four-tab protected Trendline/Fib/Ichimoku snapshots are evaluated on the
+  // primary thesis timeframe. Pivot Points are the deliberate exception: the
+  // current PTKT Pivot contract is Daily and must keep that provenance even
+  // when its level becomes an entry on an intraday chart.
+  return member?.engineId === "PIVOT" ? "1D" : primaryTimeframe;
+}
+
 function reachability(entryPrice: number, currentPrice: number | undefined, obstacleCount: number) {
   if (!currentPrice || !Number.isFinite(currentPrice) || currentPrice <= 0) {
     return { score: 0, label: "CHƯA_CÓ_GIÁ" as const, obstacleCount };
@@ -113,7 +124,7 @@ export function adaptFourTabSnapshot(snapshot: FourTabAnalysisSnapshot, currentP
       state: branchState(branch, snapshot.decisionScenario.state, reachedTargetZoneIds, targets.map((target) => target.zoneId)),
       scenarioType: branch.type,
       chartTimeframe: snapshot.primaryTimeframe,
-      sourceTimeframe: snapshot.primaryTimeframe,
+      sourceTimeframe: primarySourceTimeframe(snapshot.primaryTimeframe, firstMember),
       primarySource: {
         engineId: firstMember?.engineId ?? "FOUR_TAB",
         objectId: firstMember?.id ?? branch.checkpoint.id,
