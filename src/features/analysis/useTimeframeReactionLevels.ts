@@ -3,6 +3,7 @@ import type { AutomatedAnalysisType } from "@/analysis-settings/automated-analys
 import { type BinanceFuturesContract } from "@/api/binanceFutures";
 import { binanceIntervalByTimeframe, type Timeframe } from "@/data/tradingData";
 import { useMarketDataSeriesGroup } from "@/features/market/useMarketDataSeries";
+import type { EngineInput } from "@/spidertrend-auto-trendline";
 import {
   analyzeTimeframeReactionLevels,
   FEATURED_REACTION_TIMEFRAMES,
@@ -10,6 +11,8 @@ import {
 } from "./timeframeReactionEngine";
 
 const REACTION_REFRESH_INTERVAL_MS = 60_000;
+
+type TrendlineDrawingInput = NonNullable<EngineInput["drawingInput"]>;
 
 function watchedTimeframes(selected: Timeframe): readonly Timeframe[] {
   return FEATURED_REACTION_TIMEFRAMES.includes(selected)
@@ -21,6 +24,7 @@ export function useTimeframeReactionLevels(
   contract: BinanceFuturesContract,
   selectedTimeframe: Timeframe,
   analysisType: AutomatedAnalysisType,
+  drawingInput: TrendlineDrawingInput,
 ) {
   const watched = useMemo(() => watchedTimeframes(selectedTimeframe), [selectedTimeframe]);
   const requests = useMemo(
@@ -60,6 +64,7 @@ export function useTimeframeReactionLevels(
           candles: snapshot.closed,
           tickSize: contract.tickSize,
           analysisType,
+          drawingInput,
         });
       } catch {
         failedTimeframes.push(timeframe);
@@ -70,5 +75,5 @@ export function useTimeframeReactionLevels(
       timeframeReactionLoading: loading,
       timeframeReactionFailed: failedTimeframes,
     };
-  }, [analysisType, contract.displaySymbol, contract.tickSize, series, watched]);
+  }, [analysisType, contract.displaySymbol, contract.tickSize, drawingInput, series, watched]);
 }
