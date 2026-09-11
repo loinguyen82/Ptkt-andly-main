@@ -5,10 +5,7 @@ import {
   marketDataStore,
   type MarketSeriesKey,
 } from "@/features/market/market-data-store";
-import {
-  usePortfolioRuntime,
-  usePortfolioRuntimeCommands,
-} from "@/features/futures-demo/portfolio-runtime-context";
+import { usePortfolioRuntimeCommands } from "@/features/futures-demo/portfolio-runtime-context";
 import type { FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
 import {
   currentFourTabRuntimeSnapshot,
@@ -35,7 +32,6 @@ function sameSnapshotContext(snapshot: FourTabAnalysisSnapshot, symbol: string, 
 }
 
 export default function PaperStrategyBotRuntime() {
-  const { account } = usePortfolioRuntime();
   const { runLocalOnlyTransaction } = usePortfolioRuntimeCommands();
   const snapshot = useSyncExternalStore(
     subscribeFourTabRuntimeSnapshot,
@@ -58,13 +54,19 @@ export default function PaperStrategyBotRuntime() {
     const key = botSeriesKey(current.bot.apiSymbol, current.bot.timeframe);
     const series = marketDataStore.getSnapshot(key);
     try {
-      const result = evaluatePaperStrategyBotAtClose(
-        current.bot,
-        current.state,
-        snapshot,
-        series,
-        account,
-      );
+      // Confirmed-close snapshots are the trigger for strategy evaluation.
+      // Read the latest paper account only when that trigger runs instead of
+      // subscribing this runtime to high-frequency mark-only account updates.
+      const result = runLocalOnlyTransaction((latestAccount) => ({
+        account: latestAccount,
+        value: evaluatePaperStrategyBotAtClose(
+          current.bot,
+          current.state,
+          snapshot,
+          series,
+          latestAccount,
+        ),
+      }));
       if (result.state !== current.state || result.event || current.error) {
         savePaperStrategyBotSession(updatePaperStrategyBotSession(
           current,
@@ -79,7 +81,7 @@ export default function PaperStrategyBotRuntime() {
         savePaperStrategyBotSession(updatePaperStrategyBotSession(current, current.state, undefined, message));
       }
     }
-  }, [account, session?.bot.id, session?.state.lastEvaluatedCutoff, snapshot]);
+  }, [runLocalOnlyTransaction, session?.bot.id, session?.state.lastEvaluatedCutoff, snapshot]);
 
   useEffect(() => {
     const active = loadPaperStrategyBotSession();
