@@ -166,6 +166,7 @@ describe("protected historical strategy facts", () => {
 
     expect(result.bars).toHaveLength(primary.length);
     expect(result.frames).toEqual([]);
+    expect(result.snapshots).toEqual([]);
     expect(result.diagnostics.primaryClosedBars).toBe(primary.length);
     expect(result.diagnostics.candidateCutoffs).toBe(primary.length);
     expect(
