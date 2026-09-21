@@ -385,7 +385,7 @@ export function runLeveragedLadderReplay(
   }
 
   if (active && bars.length > 0) {
-    const last = bars.at(-1)!;
+    const last = bars[bars.length - 1]!;
     closeActivePositions(last.close, last.closeTime);
     cancelActiveOrders();
     active = undefined;
