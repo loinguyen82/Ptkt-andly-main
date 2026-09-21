@@ -1,5 +1,6 @@
 import { buildFourTabTrainingSnapshot } from "@/calibration/four-tab-training-builder";
-import { confirmedCandles, type Candle } from "@/core/types";\nimport type { FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
+import { confirmedCandles, type Candle } from "@/core/types";
+import type { FourTabAnalysisSnapshot } from "@/integration/four-tab-snapshot-v2";
 import type { StrategyFactFrame, StrategyReplayBar } from "./strategyTester";
 import { fourTabBoundaryLifecycleFacts } from "./fourTabBoundaryLifecycle";
 import { fourTabStrategyFacts, fourTabStrategySnapshotIds } from "./fourTabStrategyFacts";
