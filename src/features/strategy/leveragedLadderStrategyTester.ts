@@ -77,7 +77,7 @@ export function runLeveragedLadderStrategyTester(
   }
   const snapshotsByCutoff = new Map(historical.snapshots.map((snapshot) => [snapshot.asOfCloseTime, snapshot] as const));
   const maximumOffset = maxStrategyCandlesAgo(config.entryScript);
-  const plans = [];
+  const plans: LeveragedLadderPlan[] = [];
   let evaluatedCutoffs = 0;
   let readySignals = 0;
   let skippedReadyWithoutRoute = 0;
