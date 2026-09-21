@@ -25,6 +25,8 @@ export interface HistoricalFactFrameDiagnostics {
 export interface HistoricalFactFrameBuild {
   bars: readonly StrategyReplayBar[];
   frames: readonly StrategyFactFrame[];
+  /** Complete protected snapshots aligned 1:1 with frames by candle cutoff. */
+  snapshots: readonly FourTabAnalysisSnapshot[];
   diagnostics: HistoricalFactFrameDiagnostics;
 }
 
@@ -106,6 +108,7 @@ export function buildProtectedHistoricalFactFrames(input: HistoricalFactFrameBui
   );
 
   const frames: StrategyFactFrame[] = [];
+  const snapshots: FourTabAnalysisSnapshot[] = [];
   let skippedUnavailable = 0;
   let skippedProtectedIncomplete = 0;
   let skippedMtfIncomplete = 0;
@@ -145,11 +148,13 @@ export function buildProtectedHistoricalFactFrames(input: HistoricalFactFrameBui
       facts: fourTabStrategyFacts(built.snapshot, candle.close, lifecycleFacts),
       snapshotIds: fourTabStrategySnapshotIds(built.snapshot),
     });
+    snapshots.push(built.snapshot);
   }
 
   return {
     bars,
     frames: Object.freeze(frames),
+    snapshots: Object.freeze(snapshots),
     diagnostics: {
       primaryClosedBars: primary.length,
       candidateCutoffs: candidateCandles.length,
