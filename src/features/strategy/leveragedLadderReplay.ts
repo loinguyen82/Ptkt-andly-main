@@ -238,7 +238,8 @@ export function runLeveragedLadderReplay(
   validateBars(bars);
   plans.forEach(validatePlan);
 
-  const barIndexByCutoff = new Map<number, number>();\n  bars.forEach((bar, index) => barIndexByCutoff.set(bar.closeTime, index));
+  const barIndexByCutoff = new Map<number, number>();
+  bars.forEach((bar, index) => barIndexByCutoff.set(bar.closeTime, index));
   const planByCutoff = new Map<number, LeveragedLadderPlan>();
   let skippedPlansWithoutNextBar = 0;
   for (const plan of plans) {
