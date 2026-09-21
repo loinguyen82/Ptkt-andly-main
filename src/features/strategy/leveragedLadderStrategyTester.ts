@@ -2,6 +2,7 @@ import type { HistoricalFactFrameBuild } from "./historicalFactFrames";
 import {
   leveragedLadderPlanFromFourTabSnapshot,
   runLeveragedLadderReplay,
+  type LeveragedLadderPlan,
   type LeveragedLadderReplayConfig,
   type LeveragedLadderReplayResult,
 } from "./leveragedLadderReplay";
