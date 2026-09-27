@@ -21,6 +21,7 @@ import type { EngineOutput } from "@/spidertrend-auto-trendline";
 import type { IchimokuAnalysisSnapshot } from "@/spidertrend-ichimoku";
 import { ScenarioEngineV2 } from "./scenario-engine-v2";
 import { clusterLevels, isActionableRoute, snapshotIdFromEngines, validateFourTabSnapshot, type FourTabAnalysisSnapshot, type RawPriceLevel, type ScenarioBranch } from "./four-tab-snapshot-v2";
+import { evaluateSelectiveTradePolicy, type SelectiveTradePolicyConfig, type SelectiveTradePolicyInput } from "./selective-trade-policy";
 
 interface ActiveRoute {
   direction: "BULLISH" | "BEARISH";
@@ -50,7 +51,7 @@ export class FourTabAnalysisOrchestrator {
     }
   }
 
-  analyze(context: AnalysisContext, protectedSources: { fib?: AutoFibSnapshot | null; pivot?: DailyPivotRecord | null; trendline?: EngineOutput | null; ichimoku?: IchimokuAnalysisSnapshot | null; lowerCandles?: readonly import("@/core/types").Candle[] } = {}, sourceSettings?: AnalysisSourceSettings, dataCoverage?: import("./four-tab-snapshot-v2").DataCoverage): FourTabAnalysisSnapshot {
+  analyze(context: AnalysisContext, protectedSources: { fib?: AutoFibSnapshot | null; pivot?: DailyPivotRecord | null; trendline?: EngineOutput | null; ichimoku?: IchimokuAnalysisSnapshot | null; lowerCandles?: readonly import("@/core/types").Candle[] } = {}, sourceSettings?: AnalysisSourceSettings, dataCoverage?: import("./four-tab-snapshot-v2").DataCoverage, selective?: { config: SelectiveTradePolicyConfig; input?: Pick<SelectiveTradePolicyInput, "derivatives" | "calibration"> }): FourTabAnalysisSnapshot {
     const effectiveSourceSettings = sourceSettings ?? DEFAULT_ANALYSIS_SOURCE_SETTINGS;
     const sourcePolicyId = fingerprint(effectiveSourceSettings);
     const volumeEnabled = sourceEnabled(effectiveSourceSettings, "VOLUME_PROFILE");
@@ -153,14 +154,33 @@ export class FourTabAnalysisOrchestrator {
     if (lifecycle.state === "INVALIDATED" && activeRoute) this.storeActiveRoute(routeKey, { ...activeRoute, terminalAt: context.asOfCloseTime });
     const alternativeDirection = direction === "BULLISH" ? "BEARISH" as const : "BULLISH" as const;
     const alternativeRoute = direction === "NEUTRAL" ? undefined : buildTargetRoute(clusters, price, alternativeDirection, Math.max(context.tickSize * 5, (regime.payload?.atr ?? 0) * 0.25));
-    const branches: readonly ScenarioBranch[] = coverageBlocked
+    const legacyBranches: readonly ScenarioBranch[] = coverageBlocked
       ? [{ type: "NO_TRADE", direction: "NEUTRAL", reason: "Thiếu dữ liệu MTF xác nhận" }]
       : direction === "NEUTRAL" || !routeActionable || lifecycle.state === "NO_TRADE"
         ? [{ type: "NO_TRADE", direction: "NEUTRAL", reason: lifecycle.weakeningReason ?? "Chưa đủ cấu trúc hoặc mức vô hiệu" }]
         : [{ type: "PRIMARY", direction, reason: "Theo cấu trúc chính", checkpoint, targetX, invalidation }, { type: "ALTERNATIVE", direction: alternativeDirection, reason: "Kích hoạt khi thesis chính mất hiệu lực", checkpoint: alternativeRoute?.checkpoint, targetX: alternativeRoute?.targetX, invalidation: alternativeRoute?.invalidation }];
+    const selectiveDecision = selective?.config.mode === "SELECTIVE_V3"
+      ? evaluateSelectiveTradePolicy({
+          direction,
+          routeActionable,
+          checkpoint,
+          targetX,
+          invalidation,
+          scenarioState: coverageBlocked ? "NO_TRADE" : lifecycle.state,
+          mtfContext: dataCoverage?.mtfContext,
+          participationState: participation.payload?.state,
+          volumeEnabled,
+          derivatives: selective.input?.derivatives,
+          calibration: selective.input?.calibration,
+        }, selective.config)
+      : undefined;
+    const selectiveAbstains = selectiveDecision?.status === "ABSTAIN";
+    const branches: readonly ScenarioBranch[] = selectiveAbstains
+      ? [{ type: "NO_TRADE", direction: "NEUTRAL", reason: selectiveDecision.reasons[0] ?? "Selective V3 abstained" }]
+      : legacyBranches;
     const mtfContextIncomplete = dataCoverage?.mtfContext?.lowerTiming === "MISSING" || dataCoverage?.mtfContext?.higherRegime === "MISSING";
     const confidence = coverageBlocked || mtfContextIncomplete || dataCoverage?.mtfContext?.counterTrend || (volumeEnabled && (participation.payload?.state === "WEAK" || participation.payload?.state === "UNAVAILABLE")) ? "Thấp" as const : volumeEnabled && participation.payload?.state === "STRONG" ? "Khá" as const : "Trung bình" as const;
-    const integrationInputs = { market: { symbol: context.symbol, timeframe: context.timeframe, asOfCloseTime: context.asOfCloseTime }, protectedSnapshotIds, retainedEngineSnapshotIds, sourceSettings: effectiveSourceSettings, dataCoverage: dataCoverage ?? null, route, lifecycle: { id: activeRoute?.lifecycleId ?? null, state: lifecycle.state, createdAtCloseTime: lifecycle.createdAtCloseTime, confirmedAt: lifecycle.confirmedAt ?? null, retestTouchedAt: lifecycle.retestTouchedAt ?? null, reactionConfirmedAt: lifecycle.reactionConfirmedAt ?? null, reachedTargets: lifecycle.reachedTargets, weakeningReason: lifecycle.weakeningReason ?? null, invalidationReason: lifecycle.invalidationReason ?? null } };
+    const integrationInputs = { market: { symbol: context.symbol, timeframe: context.timeframe, asOfCloseTime: context.asOfCloseTime }, protectedSnapshotIds, retainedEngineSnapshotIds, sourceSettings: effectiveSourceSettings, dataCoverage: dataCoverage ?? null, route, lifecycle: { id: activeRoute?.lifecycleId ?? null, state: lifecycle.state, createdAtCloseTime: lifecycle.createdAtCloseTime, confirmedAt: lifecycle.confirmedAt ?? null, retestTouchedAt: lifecycle.retestTouchedAt ?? null, reactionConfirmedAt: lifecycle.reactionConfirmedAt ?? null, reachedTargets: lifecycle.reachedTargets, weakeningReason: lifecycle.weakeningReason ?? null, invalidationReason: lifecycle.invalidationReason ?? null }, ...(selectiveDecision ? { selective: { policy: selective?.config, decision: selectiveDecision } } : {}) };
     const trigger = checkpoint
       ? direction === "BULLISH"
         ? `Đóng nến trên ${checkpoint.zone.high.toFixed(2)}`
@@ -168,7 +188,7 @@ export class FourTabAnalysisOrchestrator {
           ? `Đóng nến dưới ${checkpoint.zone.low.toFixed(2)}`
           : undefined
       : undefined;
-    const snapshot: FourTabAnalysisSnapshot = { snapshotId: snapshotIdFromEngines(engines, integrationInputs), symbol: context.symbol, primaryTimeframe: context.timeframe, asOfCloseTime: context.asOfCloseTime, dataCoverage, engineSnapshotIds, ...(Object.keys(retainedEngineSnapshotIds).length > 0 ? { retainedEngineSnapshotIds } : {}), chartObjects: [...protectedObjects, ...nativeObjects], evidenceGroupCount: evidenceGroups.length, directionStructure: { label: direction === "NEUTRAL" ? "Cấu trúc chưa rõ" : `Xu hướng ${direction === "BULLISH" ? "tăng" : "giảm"}`, direction, reason: regime.payload?.state ?? "UNCLEAR", protectedLevel: structure.payload?.protectedLevel, latestEvent: structure.payload?.latestEvent, latestEventState: structure.payload?.latestEventState, latestEventId: structure.payload?.events.at(-1)?.id, invalidation: invalidation?.zone }, priceMap: { checkpoint, targetX, targetY: route.targetY, targetZ: route.targetZ, invalidation, obstacleCount: route.obstacles.length }, participationLiquidity: { label: volumeEnabled ? participation.payload?.state ?? "UNAVAILABLE" : "DISABLED", reason: !volumeEnabled ? "Nguồn volume đã tắt" : profile.payload?.source === "UNAVAILABLE" ? "Thiếu dữ liệu volume" : breakout?.payload?.quality && breakout.payload.quality !== "NOT_APPLICABLE" ? `Breakout ${breakout.payload.quality.toLowerCase()} · Volume Profile, Anchored Volume Profile, VWAP và AVWAP khả dụng` : "Volume Profile, Anchored Volume Profile, VWAP và AVWAP khả dụng", partial: volumeEnabled && profile.payload?.source === "UNAVAILABLE", poc: volumeEnabled && profile.payload?.poc ? { low: profile.payload.poc, high: profile.payload.poc } : undefined, liquidityZones: (pools.payload ?? []).slice(0, 2).map((pool) => pool.zone), sweepCount: (sweeps.payload ?? []).filter((event) => event.state === "SWEEP_CONFIRMED").length, breakoutQuality: breakout?.payload?.quality }, decisionScenario: { state: coverageBlocked ? "NO_TRADE" : lifecycle.state, direction, confidence, createdAtCloseTime: lifecycle.createdAtCloseTime, confirmedAt: lifecycle.confirmedAt, retestTouchedAt: lifecycle.retestTouchedAt, reactionConfirmedAt: lifecycle.reactionConfirmedAt, reachedTargetIds: lifecycle.reachedTargets, weakeningReason: lifecycle.weakeningReason, invalidationReason: lifecycle.invalidationReason, branches, trigger, targetX, invalidation } };
+    const snapshot: FourTabAnalysisSnapshot = { snapshotId: snapshotIdFromEngines(engines, integrationInputs), symbol: context.symbol, primaryTimeframe: context.timeframe, asOfCloseTime: context.asOfCloseTime, dataCoverage, engineSnapshotIds, ...(Object.keys(retainedEngineSnapshotIds).length > 0 ? { retainedEngineSnapshotIds } : {}), chartObjects: [...protectedObjects, ...nativeObjects], evidenceGroupCount: evidenceGroups.length, directionStructure: { label: direction === "NEUTRAL" ? "Cấu trúc chưa rõ" : `Xu hướng ${direction === "BULLISH" ? "tăng" : "giảm"}`, direction, reason: regime.payload?.state ?? "UNCLEAR", protectedLevel: structure.payload?.protectedLevel, latestEvent: structure.payload?.latestEvent, latestEventState: structure.payload?.latestEventState, latestEventId: structure.payload?.events.at(-1)?.id, invalidation: invalidation?.zone }, priceMap: { checkpoint, targetX, targetY: route.targetY, targetZ: route.targetZ, invalidation, obstacleCount: route.obstacles.length }, participationLiquidity: { label: volumeEnabled ? participation.payload?.state ?? "UNAVAILABLE" : "DISABLED", reason: !volumeEnabled ? "Nguồn volume đã tắt" : profile.payload?.source === "UNAVAILABLE" ? "Thiếu dữ liệu volume" : breakout?.payload?.quality && breakout.payload.quality !== "NOT_APPLICABLE" ? `Breakout ${breakout.payload.quality.toLowerCase()} · Volume Profile, Anchored Volume Profile, VWAP và AVWAP khả dụng` : "Volume Profile, Anchored Volume Profile, VWAP và AVWAP khả dụng", partial: volumeEnabled && profile.payload?.source === "UNAVAILABLE", poc: volumeEnabled && profile.payload?.poc ? { low: profile.payload.poc, high: profile.payload.poc } : undefined, liquidityZones: (pools.payload ?? []).slice(0, 2).map((pool) => pool.zone), sweepCount: (sweeps.payload ?? []).filter((event) => event.state === "SWEEP_CONFIRMED").length, breakoutQuality: breakout?.payload?.quality }, decisionScenario: { state: coverageBlocked || selectiveAbstains ? "NO_TRADE" : lifecycle.state, direction, confidence, createdAtCloseTime: lifecycle.createdAtCloseTime, confirmedAt: lifecycle.confirmedAt, retestTouchedAt: lifecycle.retestTouchedAt, reactionConfirmedAt: lifecycle.reactionConfirmedAt, reachedTargetIds: lifecycle.reachedTargets, weakeningReason: selectiveAbstains ? selectiveDecision.reasons.join("; ") : lifecycle.weakeningReason, invalidationReason: lifecycle.invalidationReason, branches, trigger, targetX, invalidation, ...(selectiveDecision ? { selectiveDecision: { status: selectiveDecision.status, reasons: selectiveDecision.reasons, requiredEvidencePassed: selectiveDecision.requiredEvidencePassed, calibrationPassed: selectiveDecision.calibrationPassed, routeQualityPassed: selectiveDecision.routeQualityPassed, rewardRisk: selectiveDecision.rewardRisk, policyVersion: selective?.config.mode } } : {}) } };
     validateFourTabSnapshot(snapshot); return snapshot;
   }
 }
