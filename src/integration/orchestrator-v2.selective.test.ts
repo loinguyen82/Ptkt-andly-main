@@ -110,6 +110,58 @@ describe("FourTab Selective V3 integration", () => {
     });
   });
 
+  it("uses the derivatives engine as Selective V3 confirmation when raw Binance history is supplied", () => {
+    const snapshot = new FourTabAnalysisOrchestrator().analyze(
+      context,
+      {
+        pivot,
+        derivatives: {
+          openInterest: [
+            { apiSymbol: "BTCUSDT", sumOpenInterest: 100, sumOpenInterestValue: 10_000, timestamp: candles.at(-2)!.closeTime },
+            { apiSymbol: "BTCUSDT", sumOpenInterest: 110, sumOpenInterestValue: 11_000, timestamp: candles.at(-1)!.closeTime },
+          ],
+          taker: [
+            { apiSymbol: "BTCUSDT", buySellRatio: 1.5, buyVolume: 150, sellVolume: 100, timestamp: candles.at(-1)!.closeTime },
+          ],
+          funding: [
+            { apiSymbol: "BTCUSDT", fundingRate: 0.0001, fundingTime: candles.at(-1)!.closeTime },
+          ],
+          globalLongShort: [
+            { apiSymbol: "BTCUSDT", longAccount: 0.55, shortAccount: 0.45, longShortRatio: 1.22, timestamp: candles.at(-1)!.closeTime },
+          ],
+          topTraderPosition: [
+            { apiSymbol: "BTCUSDT", longAccount: 0.6, shortAccount: 0.4, longShortRatio: 1.5, timestamp: candles.at(-1)!.closeTime },
+          ],
+          premium: {
+            apiSymbol: "BTCUSDT",
+            markPrice: 120,
+            indexPrice: 119.9,
+            lastFundingRate: 0.0001,
+            nextFundingTime: context.asOfCloseTime + 10_000,
+            timestamp: context.asOfCloseTime,
+          },
+        },
+      },
+      settings,
+      coverage,
+      {
+        config: {
+          mode: "SELECTIVE_V3",
+          requireReactionConfirmed: false,
+          minimumIndependentSources: 1,
+          minimumRewardRisk: 0.1,
+          minimumProbabilityLowerBound: 0.7,
+        },
+        input: {
+          calibration: { allowed: true, pWinLowerBound: 0.8 },
+        },
+      },
+    );
+
+    expect(snapshot.engineSnapshotIds.DERIVATIVES_CONTEXT).toBeTruthy();
+    expect(snapshot.decisionScenario.selectiveDecision?.status).toBe("ACCEPT");
+  });
+
   it("can accept when all explicit Selective V3 requirements are supplied", () => {
     const orchestrator = new FourTabAnalysisOrchestrator();
     const legacy = orchestrator.analyze(context, { pivot }, settings, coverage);
