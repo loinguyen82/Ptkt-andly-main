@@ -2,7 +2,7 @@ import type { EngineSnapshot, PriceZone } from "@/core/types";
 import { fingerprint } from "../core/fingerprint";
 import type { ChartObjectReference } from "./existing-engine-adapters";
 
-export type EvidenceFamily = "MARKET_STRUCTURE" | "HORIZONTAL_STRUCTURE" | "VOLATILITY_REGIME" | "VWAP_VALUE" | "VOLUME_ACCEPTANCE" | "LIQUIDITY" | "BREAKOUT_QUALITY" | "FIBONACCI" | "PIVOT" | "TREND_GEOMETRY" | "ICHIMOKU_REGIME";
+export type EvidenceFamily = "MARKET_STRUCTURE" | "HORIZONTAL_STRUCTURE" | "VOLATILITY_REGIME" | "VWAP_VALUE" | "VOLUME_ACCEPTANCE" | "LIQUIDITY" | "BREAKOUT_QUALITY" | "FIBONACCI" | "PIVOT" | "TREND_GEOMETRY" | "ICHIMOKU_REGIME" | "DERIVATIVES_POSITIONING" | "ORDER_FLOW";
 export interface AnalysisEvidence { id: string; engineId: string; engineSnapshotId: string; family: EvidenceFamily; direction: "BULLISH" | "BEARISH" | "NEUTRAL"; strength: number; independenceKey: string; plainReason: string; priceZone?: PriceZone; }
 export interface RawPriceLevel { id: string; engineId: string; snapshotId: string; zone: PriceZone; strength: number; independenceKey: string; label: string; }
 export interface LevelCluster { id: string; zone: PriceZone; members: readonly RawPriceLevel[]; independentSourceCount: number; strengthScore: number; }
