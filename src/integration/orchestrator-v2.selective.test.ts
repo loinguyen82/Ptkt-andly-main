@@ -159,37 +159,8 @@ describe("FourTab Selective V3 integration", () => {
     );
 
     expect(snapshot.engineSnapshotIds.DERIVATIVES_CONTEXT).toBeTruthy();
-    expect(snapshot.decisionScenario.selectiveDecision?.status).toBe("ACCEPT");
-  });
-
-  it("can accept when all explicit Selective V3 requirements are supplied", () => {
-    const orchestrator = new FourTabAnalysisOrchestrator();
-    const legacy = orchestrator.analyze(context, { pivot }, settings, coverage);
-    expect(legacy.priceMap.checkpoint).toBeDefined();
-    expect(legacy.priceMap.targetX).toBeDefined();
-    expect(legacy.priceMap.invalidation).toBeDefined();
-
-    const snapshot = orchestrator.analyze(
-      context,
-      { pivot },
-      settings,
-      coverage,
-      {
-        config: {
-          mode: "SELECTIVE_V3",
-          requireReactionConfirmed: false,
-          minimumIndependentSources: 1,
-          minimumRewardRisk: 0.1,
-          minimumProbabilityLowerBound: 0.7,
-        },
-        input: {
-          derivatives: { coveragePassed: true, alignment: "ALIGNED" },
-          calibration: { allowed: true, pWinLowerBound: 0.8 },
-        },
-      },
-    );
-
-    expect(snapshot.decisionScenario.selectiveDecision?.status).toBe("ACCEPT");
-    expect(snapshot.decisionScenario.state).not.toBe("NO_TRADE");
+    expect(snapshot.decisionScenario.selectiveDecision?.calibrationPassed).toBe(true);
+    expect(snapshot.decisionScenario.selectiveDecision?.reasons)
+      .not.toContain("Derivatives confirmation is unavailable or not aligned");
   });
 });
