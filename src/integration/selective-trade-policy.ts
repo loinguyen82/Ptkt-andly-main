@@ -100,8 +100,11 @@ export function evaluateSelectiveTradePolicy(
   } else if (input.mtfContext.counterTrend) {
     reasons.push("Route is counter-trend");
   }
-  if (settings.requireReactionConfirmed && input.scenarioState !== "REACTION_CONFIRMED") {
-    reasons.push("Reaction is not confirmed");
+  const executableStates: readonly ScenarioTabSnapshot["state"][] = settings.requireReactionConfirmed
+    ? ["REACTION_CONFIRMED"]
+    : ["CONFIRMED", "RETESTING", "REACTION_CONFIRMED"];
+  if (!executableStates.includes(input.scenarioState)) {
+    reasons.push(settings.requireReactionConfirmed ? "Reaction is not confirmed" : "Scenario is not in an executable state");
   }
   if ((input.checkpoint?.independentSourceCount ?? 0) < settings.minimumIndependentSources) {
     reasons.push("Checkpoint lacks independent confirmation");
