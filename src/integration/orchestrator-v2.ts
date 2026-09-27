@@ -8,6 +8,7 @@ import { calculateAnchoredVolumeProfile } from "@/engines/anchored-volume-profil
 import { detectLiquidityPools, detectSweeps } from "@/engines/liquidity-pools";
 import { assessBreakoutQuality } from "@/engines/breakout-quality";
 import { assessParticipation, calculateVolumeProfile, calculateVwap } from "@/engines/volume";
+import { analyzeDerivativesContext, type DerivativesContextInput } from "@/engines/derivatives-context";
 import { buildEvidenceGroups } from "./evidence-graph";
 import { adaptFib, adaptIchimoku, adaptPivot, adaptTrendline, ichimokuSnapshotIdentity } from "./existing-engine-adapters";
 import { adaptAnchoredVolumeProfile, adaptAnchoredVwap, adaptSupportResistanceHeatmap } from "./heatmap-avwap-adapters";
@@ -20,7 +21,7 @@ import type { DailyPivotRecord } from "@/pivot-engine";
 import type { EngineOutput } from "@/spidertrend-auto-trendline";
 import type { IchimokuAnalysisSnapshot } from "@/spidertrend-ichimoku";
 import { ScenarioEngineV2 } from "./scenario-engine-v2";
-import { clusterLevels, isActionableRoute, snapshotIdFromEngines, validateFourTabSnapshot, type FourTabAnalysisSnapshot, type RawPriceLevel, type ScenarioBranch } from "./four-tab-snapshot-v2";
+import { clusterLevels, isActionableRoute, snapshotIdFromEngines, validateFourTabSnapshot, type AnalysisEvidence, type FourTabAnalysisSnapshot, type RawPriceLevel, type ScenarioBranch } from "./four-tab-snapshot-v2";
 import { evaluateSelectiveTradePolicy, type SelectiveTradePolicyConfig, type SelectiveTradePolicyInput } from "./selective-trade-policy";
 
 interface ActiveRoute {
@@ -51,7 +52,7 @@ export class FourTabAnalysisOrchestrator {
     }
   }
 
-  analyze(context: AnalysisContext, protectedSources: { fib?: AutoFibSnapshot | null; pivot?: DailyPivotRecord | null; trendline?: EngineOutput | null; ichimoku?: IchimokuAnalysisSnapshot | null; lowerCandles?: readonly import("@/core/types").Candle[] } = {}, sourceSettings?: AnalysisSourceSettings, dataCoverage?: import("./four-tab-snapshot-v2").DataCoverage, selective?: { config: SelectiveTradePolicyConfig; input?: Pick<SelectiveTradePolicyInput, "derivatives" | "calibration"> }): FourTabAnalysisSnapshot {
+  analyze(context: AnalysisContext, protectedSources: { fib?: AutoFibSnapshot | null; pivot?: DailyPivotRecord | null; trendline?: EngineOutput | null; ichimoku?: IchimokuAnalysisSnapshot | null; lowerCandles?: readonly import("@/core/types").Candle[]; derivatives?: DerivativesContextInput } = {}, sourceSettings?: AnalysisSourceSettings, dataCoverage?: import("./four-tab-snapshot-v2").DataCoverage, selective?: { config: SelectiveTradePolicyConfig; input?: Pick<SelectiveTradePolicyInput, "derivatives" | "calibration"> }): FourTabAnalysisSnapshot {
     const effectiveSourceSettings = sourceSettings ?? DEFAULT_ANALYSIS_SOURCE_SETTINGS;
     const sourcePolicyId = fingerprint(effectiveSourceSettings);
     const volumeEnabled = sourceEnabled(effectiveSourceSettings, "VOLUME_PROFILE");
@@ -64,8 +65,9 @@ export class FourTabAnalysisOrchestrator {
     const breakoutVolumeHistory = closedCandles.slice(-21, -1);
     const breakoutAverageVolume = breakoutVolumeHistory.length > 0 ? breakoutVolumeHistory.reduce((sum, candle) => sum + candle.volume, 0) / breakoutVolumeHistory.length : undefined;
     const sweeps = detectSweeps(context, pools.payload ?? []); const breakout = breakoutZone ? assessBreakoutQuality(context, breakoutZone.zone, regime.payload?.atr ?? 0, breakoutAverageVolume) : null;
+    const derivatives = protectedSources.derivatives ? analyzeDerivativesContext(context, protectedSources.derivatives) : null;
     const previousDay = previousCalendarHighLow(context, "DAY"); const previousWeek = previousCalendarHighLow(context, "WEEK"); const previousMonth = previousCalendarHighLow(context, "MONTH");
-    const engineEntries: readonly (readonly [string, EngineSnapshot<unknown>])[] = [["STRUCTURE_HIERARCHY", structure], ["HORIZONTAL_ZONES", zones], ["SUPPORT_RESISTANCE_HEATMAP", heatmap], ["CHART_PATTERNS", chartPatterns], ["VOLATILITY_REGIME", regime], ["VWAP", vwap], ...(anchoredVwap ? [["ANCHORED_VWAP", anchoredVwap] as const] : []), ["VOLUME_PROFILE", profile], ...(anchoredVolumeProfile ? [["ANCHORED_VOLUME_PROFILE", anchoredVolumeProfile] as const] : []), ["PARTICIPATION", participation], ["LIQUIDITY_POOLS", pools], ["LIQUIDITY_SWEEPS", sweeps], ["PREVIOUS_DAY", previousDay], ["PREVIOUS_WEEK", previousWeek], ["PREVIOUS_MONTH", previousMonth], ...(breakout ? [["BREAKOUT_QUALITY", breakout] as const] : [])];
+    const engineEntries: readonly (readonly [string, EngineSnapshot<unknown>])[] = [["STRUCTURE_HIERARCHY", structure], ["HORIZONTAL_ZONES", zones], ["SUPPORT_RESISTANCE_HEATMAP", heatmap], ["CHART_PATTERNS", chartPatterns], ["VOLATILITY_REGIME", regime], ["VWAP", vwap], ...(anchoredVwap ? [["ANCHORED_VWAP", anchoredVwap] as const] : []), ["VOLUME_PROFILE", profile], ...(anchoredVolumeProfile ? [["ANCHORED_VOLUME_PROFILE", anchoredVolumeProfile] as const] : []), ["PARTICIPATION", participation], ["LIQUIDITY_POOLS", pools], ["LIQUIDITY_SWEEPS", sweeps], ["PREVIOUS_DAY", previousDay], ["PREVIOUS_WEEK", previousWeek], ["PREVIOUS_MONTH", previousMonth], ...(breakout ? [["BREAKOUT_QUALITY", breakout] as const] : []), ...(derivatives ? [["DERIVATIVES_CONTEXT", derivatives] as const] : [])];
     const engines = engineEntries.map((entry) => entry[1]);
     const protectedResults = [
       !sourceEnabled(effectiveSourceSettings, "AUTO_FIB") ? adaptFib(null) : adaptFib(protectedSources.fib),
@@ -92,7 +94,36 @@ export class FourTabAnalysisOrchestrator {
     const protectedEvidence = protectedResults.flatMap((result) => result.evidence);
     const nativeLevels = [...heatmapResult.levels, ...anchoredVwapResult.levels, ...anchoredVolumeProfileResult.levels];
     const nativeObjects = [...heatmapResult.objects, ...chartPatternResult.objects, ...anchoredVwapResult.objects, ...anchoredVolumeProfileResult.objects];
-    const nativeEvidence = [...heatmapResult.evidence, ...anchoredVwapResult.evidence, ...anchoredVolumeProfileResult.evidence];
+    const derivativesEvidence: AnalysisEvidence[] = [];
+    const derivativesPayload = derivatives?.payload;
+    if (derivatives && derivativesPayload && derivativesPayload.alignment !== "UNAVAILABLE" && derivativesPayload.alignment !== "NEUTRAL") {
+      derivativesEvidence.push({
+        id: "derivatives:positioning",
+        engineId: derivatives.engineId,
+        engineSnapshotId: derivatives.snapshotId,
+        family: "DERIVATIVES_POSITIONING",
+        direction: derivativesPayload.alignment,
+        strength: Math.min(1, Math.max(0.35, derivativesPayload.coverage.available / Math.max(1, derivativesPayload.coverage.expected))),
+        independenceKey: "derivatives-positioning",
+        plainReason: derivativesPayload.state,
+      });
+    }
+    if (derivatives && derivativesPayload?.takerImbalance !== null && derivativesPayload?.takerImbalance !== undefined) {
+      const magnitude = Math.min(1, Math.abs(derivativesPayload.takerImbalance));
+      if (magnitude > 0) {
+        derivativesEvidence.push({
+          id: "derivatives:taker-flow",
+          engineId: derivatives.engineId,
+          engineSnapshotId: derivatives.snapshotId,
+          family: "ORDER_FLOW",
+          direction: derivativesPayload.takerImbalance > 0 ? "BULLISH" : "BEARISH",
+          strength: Math.max(0.35, magnitude),
+          independenceKey: "order-flow:taker",
+          plainReason: `Taker imbalance ${derivativesPayload.takerImbalance.toFixed(3)}`,
+        });
+      }
+    }
+    const nativeEvidence = [...heatmapResult.evidence, ...anchoredVwapResult.evidence, ...anchoredVolumeProfileResult.evidence, ...derivativesEvidence];
     const evidenceGroups = buildEvidenceGroups([...protectedEvidence, ...nativeEvidence]);
     const strengthByLevelId = new Map(evidenceGroups.flatMap((group) => group.members.map((item) => [item.id, group.effectiveStrength] as const)));
     const direction: ScenarioBranch["direction"] = structure.payload?.direction === "BULLISH" ? "BULLISH" : structure.payload?.direction === "BEARISH" ? "BEARISH" : "NEUTRAL";
@@ -170,7 +201,10 @@ export class FourTabAnalysisOrchestrator {
           mtfContext: dataCoverage?.mtfContext,
           participationState: participation.payload?.state,
           volumeEnabled,
-          derivatives: selective.input?.derivatives,
+          derivatives: selective.input?.derivatives ?? (derivativesPayload ? {
+            coveragePassed: derivativesPayload.coverage.complete,
+            alignment: derivativesPayload.alignment === direction ? "ALIGNED" : derivativesPayload.alignment === "UNAVAILABLE" ? "UNAVAILABLE" : derivativesPayload.alignment === "NEUTRAL" ? "MIXED" : "CONFLICT",
+          } : undefined),
           calibration: selective.input?.calibration,
         }, selective.config)
       : undefined;
