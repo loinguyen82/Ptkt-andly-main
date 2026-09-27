@@ -47,6 +47,28 @@ export interface BinanceFuturesLongShortRatio {
   timestamp: number;
 }
 
+export interface BinanceFuturesOpenInterestStat {
+  apiSymbol: string;
+  sumOpenInterest: number;
+  sumOpenInterestValue: number;
+  timestamp: number;
+}
+
+export interface BinanceFuturesTakerBuySell {
+  apiSymbol: string;
+  buySellRatio: number;
+  buyVolume: number;
+  sellVolume: number;
+  timestamp: number;
+}
+
+export interface BinanceFuturesFundingRate {
+  apiSymbol: string;
+  fundingRate: number;
+  fundingTime: number;
+  markPrice?: number;
+}
+
 export interface BinanceFuturesKline {
   openTime: number;
   closeTime: number;
@@ -733,6 +755,189 @@ export async function fetchFuturesLongShortRatio(
     longShortRatio,
     timestamp,
   };
+}
+
+function assertFuturesDataPeriod(period: string): string {
+  const safePeriod = period.trim();
+  if (!FUTURES_DATA_PERIODS.has(safePeriod)) {
+    throw new Error("Chu kỳ dữ liệu Binance Futures không hợp lệ.");
+  }
+  return safePeriod;
+}
+
+function assertDerivativesHistoryLimit(limit: number): number {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_DERIVATIVES_HISTORY_LIMIT) {
+    throw new Error("Giới hạn lịch sử Binance Futures không hợp lệ.");
+  }
+  return limit;
+}
+
+function assertStrictTimestampOrder<T extends { timestamp: number }>(rows: readonly T[], label: string): void {
+  for (let index = 1; index < rows.length; index += 1) {
+    if (rows[index].timestamp <= rows[index - 1].timestamp) {
+      throw new Error(`${label} của Binance không theo thứ tự thời gian tăng dần.`);
+    }
+  }
+}
+
+export async function fetchFuturesOpenInterestHistory(
+  apiSymbol: string,
+  period = "5m",
+  limit = 30,
+  options: FuturesRequestOptions = {},
+): Promise<BinanceFuturesOpenInterestStat[]> {
+  const symbol = assertApiSymbol(apiSymbol);
+  const safePeriod = assertFuturesDataPeriod(period);
+  const safeLimit = assertDerivativesHistoryLimit(limit);
+  const payload = await requestJson<unknown[]>(
+    `/openInterestHist?symbol=${encodeURIComponent(symbol)}&period=${encodeURIComponent(safePeriod)}&limit=${safeLimit}`,
+    { ...options, baseUrl: options.baseUrl ?? FUTURES_DATA_BASE_URL },
+  );
+  if (!Array.isArray(payload)) throw new Error(`Lịch sử open interest ${symbol} của Binance không hợp lệ.`);
+
+  const rows = payload.map((raw): BinanceFuturesOpenInterestStat => {
+    const entry = asRecord(raw);
+    const payloadSymbol = asNonEmptyString(entry?.symbol)?.toUpperCase();
+    const sumOpenInterest = asFiniteNumber(entry?.sumOpenInterest);
+    const sumOpenInterestValue = asFiniteNumber(entry?.sumOpenInterestValue);
+    const timestamp = asFiniteNumber(entry?.timestamp);
+    if (
+      payloadSymbol !== symbol ||
+      sumOpenInterest === undefined || sumOpenInterest < 0 ||
+      sumOpenInterestValue === undefined || sumOpenInterestValue < 0 ||
+      timestamp === undefined || !Number.isSafeInteger(timestamp) || timestamp < 0
+    ) throw new Error(`Lịch sử open interest ${symbol} của Binance không hợp lệ.`);
+    return { apiSymbol: symbol, sumOpenInterest, sumOpenInterestValue, timestamp };
+  });
+  assertStrictTimestampOrder(rows, `Lịch sử open interest ${symbol}`);
+  return rows;
+}
+
+async function fetchFuturesLongShortHistoryEndpoint(
+  apiSymbol: string,
+  endpoint: "globalLongShortAccountRatio" | "topLongShortAccountRatio" | "topLongShortPositionRatio",
+  period = "5m",
+  limit = 30,
+  options: FuturesRequestOptions = {},
+): Promise<BinanceFuturesLongShortRatio[]> {
+  const symbol = assertApiSymbol(apiSymbol);
+  const safePeriod = assertFuturesDataPeriod(period);
+  const safeLimit = assertDerivativesHistoryLimit(limit);
+  const payload = await requestJson<unknown[]>(
+    `/${endpoint}?symbol=${encodeURIComponent(symbol)}&period=${encodeURIComponent(safePeriod)}&limit=${safeLimit}`,
+    { ...options, baseUrl: options.baseUrl ?? FUTURES_DATA_BASE_URL },
+  );
+  if (!Array.isArray(payload)) throw new Error(`Lịch sử Long/Short ${symbol} của Binance không hợp lệ.`);
+
+  const rows = payload.map((raw): BinanceFuturesLongShortRatio => {
+    const entry = asRecord(raw);
+    const payloadSymbol = asNonEmptyString(entry?.symbol)?.toUpperCase();
+    const longAccount = asFiniteNumber(entry?.longAccount);
+    const shortAccount = asFiniteNumber(entry?.shortAccount);
+    const longShortRatio = asFiniteNumber(entry?.longShortRatio);
+    const timestamp = asFiniteNumber(entry?.timestamp);
+    if (
+      payloadSymbol !== symbol ||
+      longAccount === undefined || longAccount < 0 || longAccount > 1 ||
+      shortAccount === undefined || shortAccount < 0 || shortAccount > 1 ||
+      longShortRatio === undefined || longShortRatio < 0 ||
+      timestamp === undefined || !Number.isSafeInteger(timestamp) || timestamp < 0
+    ) throw new Error(`Lịch sử Long/Short ${symbol} của Binance không hợp lệ.`);
+    return { apiSymbol: symbol, longAccount, shortAccount, longShortRatio, timestamp };
+  });
+  assertStrictTimestampOrder(rows, `Lịch sử Long/Short ${symbol}`);
+  return rows;
+}
+
+export function fetchFuturesLongShortRatioHistory(
+  apiSymbol: string,
+  period = "5m",
+  limit = 30,
+  options: FuturesRequestOptions = {},
+): Promise<BinanceFuturesLongShortRatio[]> {
+  return fetchFuturesLongShortHistoryEndpoint(apiSymbol, "globalLongShortAccountRatio", period, limit, options);
+}
+
+export function fetchFuturesTopTraderAccountRatioHistory(
+  apiSymbol: string,
+  period = "5m",
+  limit = 30,
+  options: FuturesRequestOptions = {},
+): Promise<BinanceFuturesLongShortRatio[]> {
+  return fetchFuturesLongShortHistoryEndpoint(apiSymbol, "topLongShortAccountRatio", period, limit, options);
+}
+
+export function fetchFuturesTopTraderPositionRatioHistory(
+  apiSymbol: string,
+  period = "5m",
+  limit = 30,
+  options: FuturesRequestOptions = {},
+): Promise<BinanceFuturesLongShortRatio[]> {
+  return fetchFuturesLongShortHistoryEndpoint(apiSymbol, "topLongShortPositionRatio", period, limit, options);
+}
+
+export async function fetchFuturesTakerBuySellHistory(
+  apiSymbol: string,
+  period = "5m",
+  limit = 30,
+  options: FuturesRequestOptions = {},
+): Promise<BinanceFuturesTakerBuySell[]> {
+  const symbol = assertApiSymbol(apiSymbol);
+  const safePeriod = assertFuturesDataPeriod(period);
+  const safeLimit = assertDerivativesHistoryLimit(limit);
+  const payload = await requestJson<unknown[]>(
+    `/takerlongshortRatio?symbol=${encodeURIComponent(symbol)}&period=${encodeURIComponent(safePeriod)}&limit=${safeLimit}`,
+    { ...options, baseUrl: options.baseUrl ?? FUTURES_DATA_BASE_URL },
+  );
+  if (!Array.isArray(payload)) throw new Error(`Lịch sử taker buy/sell ${symbol} của Binance không hợp lệ.`);
+
+  const rows = payload.map((raw): BinanceFuturesTakerBuySell => {
+    const entry = asRecord(raw);
+    const buySellRatio = asFiniteNumber(entry?.buySellRatio);
+    const buyVolume = asFiniteNumber(entry?.buyVol);
+    const sellVolume = asFiniteNumber(entry?.sellVol);
+    const timestamp = asFiniteNumber(entry?.timestamp);
+    if (
+      buySellRatio === undefined || buySellRatio < 0 ||
+      buyVolume === undefined || buyVolume < 0 ||
+      sellVolume === undefined || sellVolume < 0 ||
+      timestamp === undefined || !Number.isSafeInteger(timestamp) || timestamp < 0
+    ) throw new Error(`Lịch sử taker buy/sell ${symbol} của Binance không hợp lệ.`);
+    return { apiSymbol: symbol, buySellRatio, buyVolume, sellVolume, timestamp };
+  });
+  assertStrictTimestampOrder(rows, `Lịch sử taker buy/sell ${symbol}`);
+  return rows;
+}
+
+export async function fetchFuturesFundingRateHistory(
+  apiSymbol: string,
+  limit = 30,
+  options: FuturesRequestOptions = {},
+): Promise<BinanceFuturesFundingRate[]> {
+  const symbol = assertApiSymbol(apiSymbol);
+  const safeLimit = assertDerivativesHistoryLimit(limit);
+  const payload = await requestJson<unknown[]>(
+    `/fundingRate?symbol=${encodeURIComponent(symbol)}&limit=${safeLimit}`,
+    { ...options, baseUrl: options.baseUrl ?? DIRECT_BASE_URL },
+  );
+  if (!Array.isArray(payload)) throw new Error(`Lịch sử funding ${symbol} của Binance không hợp lệ.`);
+
+  const rows = payload.map((raw): BinanceFuturesFundingRate => {
+    const entry = asRecord(raw);
+    const payloadSymbol = asNonEmptyString(entry?.symbol)?.toUpperCase();
+    const fundingRate = asFiniteNumber(entry?.fundingRate);
+    const fundingTime = asFiniteNumber(entry?.fundingTime);
+    const markPrice = entry?.markPrice === undefined ? undefined : asFiniteNumber(entry.markPrice);
+    if (
+      payloadSymbol !== symbol ||
+      fundingRate === undefined ||
+      fundingTime === undefined || !Number.isSafeInteger(fundingTime) || fundingTime < 0 ||
+      (entry?.markPrice !== undefined && (markPrice === undefined || markPrice <= 0))
+    ) throw new Error(`Lịch sử funding ${symbol} của Binance không hợp lệ.`);
+    return { apiSymbol: symbol, fundingRate, fundingTime, ...(markPrice !== undefined ? { markPrice } : {}) };
+  });
+  assertStrictTimestampOrder(rows.map((row) => ({ ...row, timestamp: row.fundingTime })), `Lịch sử funding ${symbol}`);
+  return rows;
 }
 
 export async function fetchFuturesRunningKline(
