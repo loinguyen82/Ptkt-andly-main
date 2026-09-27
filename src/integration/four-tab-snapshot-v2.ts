@@ -33,7 +33,8 @@ export interface DirectionTabSnapshot { label: string; direction: "BULLISH" | "B
 export interface PriceMapTabSnapshot { checkpoint?: LevelCluster; targetX?: LevelCluster; targetY?: LevelCluster; targetZ?: LevelCluster; invalidation?: LevelCluster; obstacleCount?: number; }
 export interface ParticipationTabSnapshot { label: string; reason: string; partial: boolean; poc?: PriceZone; liquidityZones?: readonly PriceZone[]; sweepCount?: number; breakoutQuality?: "NOT_APPLICABLE" | "FORMING" | "LOW" | "MEDIUM" | "HIGH"; }
 export interface ScenarioBranch { type: "PRIMARY" | "ALTERNATIVE" | "NO_TRADE"; direction: "BULLISH" | "BEARISH" | "NEUTRAL"; reason: string; checkpoint?: LevelCluster; targetX?: LevelCluster; invalidation?: LevelCluster; }
-export interface ScenarioTabSnapshot { state: "WAIT" | "WATCH" | "FORMING" | "CONFIRMED" | "RETESTING" | "REACTION_CONFIRMED" | "WEAKENING" | "INVALIDATED" | "NO_TRADE"; direction: "BULLISH" | "BEARISH" | "NEUTRAL"; confidence: "Thấp" | "Trung bình" | "Khá" | "Cao"; createdAtCloseTime?: number; confirmedAt?: number; retestTouchedAt?: number; reactionConfirmedAt?: number; reachedTargetIds?: readonly string[]; weakeningReason?: string; invalidationReason?: string; branches?: readonly ScenarioBranch[]; trigger?: string; targetX?: LevelCluster; invalidation?: LevelCluster; }
+export interface SelectiveDecisionDiagnostics { status: "UNASSESSED" | "ACCEPT" | "ABSTAIN"; reasons: readonly string[]; requiredEvidencePassed?: boolean; calibrationPassed?: boolean; routeQualityPassed?: boolean; rewardRisk?: number; policyVersion?: string; }
+export interface ScenarioTabSnapshot { state: "WAIT" | "WATCH" | "FORMING" | "CONFIRMED" | "RETESTING" | "REACTION_CONFIRMED" | "WEAKENING" | "INVALIDATED" | "NO_TRADE"; direction: "BULLISH" | "BEARISH" | "NEUTRAL"; confidence: "Thấp" | "Trung bình" | "Khá" | "Cao"; createdAtCloseTime?: number; confirmedAt?: number; retestTouchedAt?: number; reactionConfirmedAt?: number; reachedTargetIds?: readonly string[]; weakeningReason?: string; invalidationReason?: string; branches?: readonly ScenarioBranch[]; trigger?: string; targetX?: LevelCluster; invalidation?: LevelCluster; selectiveDecision?: SelectiveDecisionDiagnostics; }
 export interface DataCoverage { availableTimeframes: readonly string[]; missingTimeframes: readonly string[]; sourceCutoffs?: Readonly<Record<string, number>>; mtfContext?: { lowerTiming: "AVAILABLE" | "MISSING"; higherRegime: "AVAILABLE" | "MISSING"; counterTrend: boolean }; label: "ĐẦY ĐỦ" | "KHÁ ĐẦY ĐỦ" | "MỘT PHẦN" | "THIẾU DỮ LIỆU"; }
 export interface FourTabAnalysisSnapshot { snapshotId: string; symbol: string; primaryTimeframe: string; asOfCloseTime: number; dataCoverage?: DataCoverage; engineSnapshotIds: Readonly<Record<string, string>>; retainedEngineSnapshotIds?: Readonly<Record<string, readonly string[]>>; evidenceGroupCount?: number; chartObjects?: readonly ChartObjectReference[]; directionStructure: DirectionTabSnapshot; priceMap: PriceMapTabSnapshot; participationLiquidity: ParticipationTabSnapshot; decisionScenario: ScenarioTabSnapshot; }
 
@@ -106,6 +107,18 @@ export function validateFourTabSnapshot(snapshot: FourTabAnalysisSnapshot): void
   if (!Number.isFinite(snapshot.asOfCloseTime) || snapshot.asOfCloseTime < 0) throw new Error("Invalid four-tab snapshot cutoff");
   for (const [engineId, snapshotId] of Object.entries(snapshot.engineSnapshotIds)) if (!engineId.trim() || !snapshotId.trim()) throw new Error("Invalid engine snapshot provenance");
   if (snapshot.evidenceGroupCount !== undefined && (!Number.isInteger(snapshot.evidenceGroupCount) || snapshot.evidenceGroupCount < 0)) throw new Error("Invalid evidence group count");
+  const selectiveDecision = snapshot.decisionScenario.selectiveDecision;
+  if (selectiveDecision) {
+    if (!["UNASSESSED", "ACCEPT", "ABSTAIN"].includes(selectiveDecision.status)
+      || !Array.isArray(selectiveDecision.reasons)
+      || selectiveDecision.reasons.some((reason) => typeof reason !== "string" || !reason.trim())
+      || (selectiveDecision.rewardRisk !== undefined && (!Number.isFinite(selectiveDecision.rewardRisk) || selectiveDecision.rewardRisk <= 0))
+      || (selectiveDecision.policyVersion !== undefined && !selectiveDecision.policyVersion.trim())) {
+      throw new Error("Invalid selective decision diagnostics");
+    }
+    if (selectiveDecision.status === "ABSTAIN" && snapshot.decisionScenario.state !== "NO_TRADE") throw new Error("Selective abstention must be no-trade");
+    if (selectiveDecision.status === "ACCEPT" && snapshot.decisionScenario.state === "NO_TRADE") throw new Error("Selective accept cannot be no-trade");
+  }
   if (snapshot.priceMap.obstacleCount !== undefined && (!Number.isInteger(snapshot.priceMap.obstacleCount) || snapshot.priceMap.obstacleCount < 0)) throw new Error("Invalid obstacle count");
 
   const chartObjectIds = new Set<string>();
